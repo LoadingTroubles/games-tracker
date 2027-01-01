@@ -95,23 +95,31 @@ function slide(f, i) {
 }
 /** The big picture behind a slide is only loaded when its turn is near. */
 function paint(i) {
-  const a = arts.children[i], f = reel[i]; if (!a || !f || a.firstChild) return;
+  const a = arts.children[i], f = reel[i]; if (!a || a.firstChild) return;
+  if (!f) { const w = covers(); if (w) a.append(w); return; }
   const wide = web(f.hero), p = img(wide || f.img || (f.posters || [])[0]); if (!p) return;
   p.loading = 'eager'; if (!i) p.fetchPriority = 'high'; if (!wide) a.classList.add('soft'); a.append(p);
 }
 const clean = t => t.replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, '').replace(/#\w+/g, '').replace(/\s+/g, ' ').trim();
-/** The newest Shorts stand next to Trouble Skull. They come from the channel, so a new upload shows up by itself. */
+const pic = (id, size) => `https://i.ytimg.com/vi/${id}/${size}.jpg`, cover = v => img(pic(v.id, !v.short ? 'hq720' : v.own ? 'oardefault' : 'oar2'), pic(v.id, 'hqdefault'));
+/** The newest video, under the buttons of the channel slide. It comes from the channel, so a new upload shows up by itself. */
 function deck() {
-  const list = [...home.videos.filter(v => v.short), ...home.videos.filter(v => !v.short)].slice(0, 3), sign = list.map(v => v.id).join(), box = $('stage'); if (box.dataset.ids === sign) return; box.dataset.ids = sign;
-  box.querySelectorAll('a').forEach(a => a.remove());
-  box.append(...list.map(v => el('a', { href: 'https://www.youtube.com/watch?v=' + v.id, ...out, 'aria-label': 'Watch: ' + clean(v.title), onclick: () => quest('watch') }, img(`https://i.ytimg.com/vi/${v.id}/${v.short ? 'oar2' : 'hq720'}.jpg`, `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`), icon('yt'))));
+  const v = [...home.videos].sort((a, b) => b.at - a.at)[0], a = $('fresh'); a.hidden = !v; if (!v || a.dataset.id === v.id) return; a.dataset.id = v.id;
+  a.href = 'https://www.youtube.com/watch?v=' + v.id; a.replaceChildren(el('span', { class: 'pic' + (v.short && !v.own ? ' frame' : '') }, cover(v), icon('play')), el('span', {}, el('small', {}, 'Newest video'), el('b', {}, clean(v.title))));
+}
+$('fresh').addEventListener('click', () => quest('watch'));
+/** The wall behind it: his own video covers in four slow columns. */
+function covers() {
+  const ids = (home.wall || []).filter(x => /^[\w-]{11}$/.test(x)); if (!ids.length) return null;
+  while (ids.length < 28) ids.push(...ids.slice(0, 28 - ids.length));
+  return el('div', { class: 'wall' }, [0, 1, 2, 3].map(c => el('div', {}, ids.slice(0, 28).filter((_, i) => i % 4 === c).map(id => { const i = img(pic(id, 'mqdefault')); i.loading = 'eager'; return i; }))));
 }
 function go(i, d = 1) {
   const n = reel.length + 1, was = cur; cur = (i + n) % n; show.style.setProperty('--d', d); void show.offsetWidth;
   [...slides.children].forEach((s, k) => { s.classList.toggle('on', k === cur); s.classList.toggle('gone', k === was && k !== cur); s.inert = k !== cur; });
   [...arts.children].forEach((s, k) => s.classList.toggle('on', k === cur));
   [...rail.children].forEach((s, k) => { s.classList.remove('on'); s.removeAttribute('aria-current'); if (k === cur) { void s.offsetWidth; s.classList.add('on'); s.setAttribute('aria-current', 'true'); } });
-  show.classList.toggle('mine', cur === reel.length); paint(cur); paint((cur + 1) % n);
+  paint(cur); paint((cur + 1) % n);
   const t = rail.children[cur]; if (t) rail.scrollTo({ left: t.offsetLeft - (rail.clientWidth - t.clientWidth) / 2, behavior: 'smooth' });
 }
 function hero() {
@@ -120,8 +128,8 @@ function hero() {
   const none = el('div', { class: 'slide' }, el('div', { class: 'now' }, el('h1', { id: 'heroTitle', class: 'big' }, 'Nothing free this hour'), el('p', { class: 'games' }, 'The next one shows here the moment it goes live. The deals below are running now.')));
   const tile = (i, pic, tag, name, soon) => el('button', { type: 'button', class: soon && 'soon', title: name, 'aria-label': `Show ${name}, ${tag}`, onclick: () => go(i, i < cur ? -1 : 1) }, el('span', { class: 'pic' }, pic), el('span', {}, el('small', {}, tag), el('b', {}, name)), el('em'));
   slides.replaceChildren(...(list.length ? list.map(slide) : [none]), host);
-  arts.replaceChildren(...(list.length ? list : [0]).map(() => el('div', { class: 'art' })), el('div', { class: 'art sun' }));
-  rail.replaceChildren(...list.map((f, i) => tile(i, f.type === 'plus' && (f.posters || []).length > 2 ? f.posters.slice(0, 3).map(u => img(u)) : img(f.img || f.hero || (f.posters || [])[0]), live(f) ? (f.type === 'dlc' ? 'Free add-on' : 'Free now') : 'From ' + day(f.start), nameOf(f), !live(f))), ...(list.length ? [tile(list.length, [el('img', { src: 'img/avatar.webp', alt: '' }), el('img', { src: 'img/skull-still.webp', alt: '' })], 'The channel', 'Loading Troubles')] : []));
+  arts.replaceChildren(...(list.length ? list : [0]).map(() => el('div', { class: 'art' })), el('div', { class: 'art den' }));
+  rail.replaceChildren(...list.map((f, i) => tile(i, f.type === 'plus' && (f.posters || []).length > 2 ? f.posters.slice(0, 3).map(u => img(u)) : img(f.img || f.hero || (f.posters || [])[0]), live(f) ? (f.type === 'dlc' ? 'Free add-on' : 'Free now') : 'From ' + day(f.start), nameOf(f), !live(f))), ...(list.length ? [tile(list.length, el('img', { src: 'img/avatar.webp', alt: '' }), 'The channel', 'Loading Troubles')] : []));
   if (!list.length) reel = [{ key: '' }]; $('ctl').hidden = !list.length; belt.style.setProperty('--n', rail.children.length); measure();
   claimed(); cur = first ? 0 : Math.max(0, reel.findIndex(f => f.key === key)); go(cur); tick();
 }
@@ -296,10 +304,9 @@ function quests() {
 }
 function videos() {
   deck();
-
-  const card = (id, title, tall, main) => el('a', { class: 'vid' + (main ? ' main' : ''), href: 'https://www.youtube.com/watch?v=' + id, ...out, onclick: () => quest('watch') }, el('span', { class: 'pic' }, img(`https://i.ytimg.com/vi/${id}/${tall ? 'oar2' : 'hq720'}.jpg`, `https://i.ytimg.com/vi/${id}/hqdefault.jpg`), icon('yt')), el('b', {}, title));
-  const list = home.videos.filter(v => v.id !== home.video).slice(0, 4).map(v => card(v.id, clean(v.title), v.short));
-  $('vids').replaceChildren(...(home.video ? [card(home.video, 'How this page works', false, true)] : []), ...list);
+  const card = (v, title, main) => el('a', { class: 'vid' + (main ? ' main' : ''), href: 'https://www.youtube.com/watch?v=' + v.id, ...out, onclick: () => quest('watch') }, el('span', { class: 'pic' }, cover(v), icon('yt')), el('b', {}, title));
+  const list = home.videos.filter(v => v.id !== home.video).slice(0, 4).map(v => card(v, clean(v.title)));
+  $('vids').replaceChildren(...(home.video ? [card({ id: home.video }, 'How this page works', true)] : []), ...list);
 }
 
 /* ---------------------------------------------------------------- putting it together */
