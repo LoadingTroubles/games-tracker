@@ -8,6 +8,8 @@ Made by [Loading Troubles on YouTube](https://www.youtube.com/@LoadingTroubles) 
 
 GitHub Actions runs `scripts/update.mjs` every hour. Free games and news are checked every time, and store prices every 6 hours. The new prices are saved in `site/data`, and the folder `site` goes online with GitHub Pages.
 
+Every game in the deals is also looked up in the other stores, so a tap on a deal shows its price on Steam, Xbox, PlayStation and Epic. Those prices are in `site/data/games.json`. An Epic price is asked from CheapShark at the moment a visitor opens the game.
+
 If one store does not answer, its last good prices stay and the other stores still update.
 
 ## What to change
