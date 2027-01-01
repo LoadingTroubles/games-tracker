@@ -3,6 +3,7 @@
 // Needs Node 20 or newer and nothing else. Every store is on its own: one failing never stops the rest.
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = process.env.DEALS_ROOT || path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -259,13 +260,24 @@ async function slideArt(list) {
 
 /* ------------------------------------------------------------------ the channel's newest videos, and the dollar rate */
 
-async function videos() {
+// The wall behind the channel slide: his own wide video covers. New videos and streams join by themselves; these fill it at the start.
+const WALL = 'Jbw65Ol8dqY G8S05mSMJ2w _ClOsp7tTyc 2BtHsi9C3uo HjD3HQqGa6Y JCyogO0PrMs X0Y83iWSq48 6IfybeGnkxs 5FmhaMN8UKI T_iY_oHH9-I lX8HtkuuUkQ _tZpv2QVd34 -F17XaOKMxo F4aMsvhuFeI AT1pyxWbpVc UBcxvsUCtq0 -r_TYwdBKCM sq5ynIK09Xs tNqyQIkE_WE EQK-2VFgk4w pUOvlJdRBGI uSWGT_qjbv4 bnIhzg2iWnU U5x-5X4K_Vk zT5MbZ_ofEE 5gSg49P-lCA Bs5ndWkOoyQ 7ZZWx6VmgAs'.split(' ');
+const cover = async (id, name) => { try { const r = await fetch(`https://i.ytimg.com/vi/${id}/${name}.jpg`, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(15000) }); return r.status === 200 ? createHash('md5').update(Buffer.from(await r.arrayBuffer())).digest('hex') : ''; } catch { return ''; } };
+/** One cover is often used for many streams, so a picture that is already there is left out. */
+async function wall(old, feed) {
+  const known = new Map(old.map(x => [x.id, x.h])), ids = uniq([...feed, ...(old.length ? old.map(x => x.id) : WALL)]), seen = new Set();
+  const marks = await Promise.all(ids.map(async id => known.get(id) || (await cover(id, 'maxresdefault') && await cover(id, 'mqdefault'))));
+  return ids.map((id, i) => ({ id, h: marks[i] })).filter(x => x.h && !seen.has(x.h) && seen.add(x.h)).slice(0, WALL.length);
+}
+async function videos(log) {
   const x = must(await get('https://www.youtube.com/feeds/videos.xml?channel_id=' + CHANNEL), 'YouTube');
-  const all = x.split('<entry>').slice(1).map(e => { const g = re => unesc((e.match(re) || [])[1] || ''); return { id: g(/<yt:videoId>([\w-]{11})</), title: g(/<title>([^<]*)</), at: Date.parse(g(/<published>([^<]+)</)), short: /\/shorts\//.test(e) }; })
-    .filter(v => v.id && v.title && !/🔴|\blive\b/i.test(v.title));                       // finished streams are not worth a place here
-  if (!all.length) throw new Error('The channel feed was empty');
+  const all = x.split('<entry>').slice(1).map(e => { const g = re => unesc((e.match(re) || [])[1] || ''); return { id: g(/<yt:videoId>([\w-]{11})</), title: g(/<title>([^<]*)</), at: Date.parse(g(/<published>([^<]+)</)), short: /\/shorts\//.test(e) }; }).filter(v => v.id && v.title);
+  log.wall = await wall(log.wall || [], all.filter(v => !v.short && !/\[shorts\]/i.test(v.title)).sort((a, b) => b.at - a.at).map(v => v.id));
+  const own = all.filter(v => !/🔴|\blive\b/i.test(v.title));                       // finished streams are not worth a place in the list
+  if (!own.length) throw new Error('The channel feed was empty');
   const deal = v => /\b(free|epic|steam|deals?|sale|mystery|discount|game pass|ps plus)\b/i.test(v.title) ? 1 : 0;
-  return all.sort((a, b) => deal(b) - deal(a) || b.at - a.at).slice(0, 6);
+  const list = own.sort((a, b) => deal(b) - deal(a) || b.at - a.at).slice(0, 6);
+  return Promise.all(list.map(async v => v.short && await cover(v.id, 'oardefault') ? { ...v, own: 1 } : v));      // own: this Short has a cover he made
 }
 async function dollar() { const v = json(await get('https://api.frankfurter.dev/v1/latest?base=USD&symbols=INR'))?.rates?.INR; if (!(v > 40 && v < 200)) throw new Error('No dollar rate'); return v; }
 
@@ -424,7 +436,7 @@ export async function run(full) {
   await Promise.all([
     guard('Free games', async () => { const r = await epicFree(now); saveFree(r); return r.length; }, async () => saveFree((await spareFree()).filter(f => f.store === 'Epic' && (!f.end || f.end > now)))),
     guard('News', async () => { const n = await blogs(now); saveFree(n.free); const m = new Map([...log.news, ...n.news].map(x => [x.link, x])); log.news = [...m.values()].filter(x => now - x.date < 45 * DAY).sort((a, b) => b.date - a.date); return log.news.length || 1; }),
-    guard('Videos', async () => { log.videos = await videos(); return log.videos.length; }),
+    guard('Videos', async () => { log.videos = await videos(log); return log.videos.length; }),
     ...(full ? [guard('Dollar', async () => { log.rate = await dollar(); return 1; }), store('Steam', steam), store('Xbox', xbox), store('PlayStation', playstation), store('Epic', epicDeals)] : []),
   ]);
 
@@ -441,7 +453,7 @@ export async function run(full) {
   const out = deals.map(d => { const also = {}; for (const x of group[key(d.title)]) if (x.store !== d.store && (!also[x.store] || x.now < also[x.store].now)) also[x.store] = { store: x.store, now: x.now, cur: x.cur, link: x.link }; const a = Object.values(also); return { ...d, g: key(d.title), also: a.length ? a : undefined }; });
   const free = log.free.filter(f => f.event && f.eventNo || !f.end || f.end > now - 2 * DAY).map(f => f.type === 'keep' ? { ...f, g: key(f.title) } : f);
   write(FILE.deals, { at: now, rate: log.rate, top: pick.top, cheap: pick.cheap, deals: out });
-  write(FILE.home, { at: now, free, sales, videos: log.videos, video: mine.video, posts: mine.posts.filter(p => !p.end || p.end > now), news: log.news.filter(n => now - n.date < (/free play days/i.test(n.title) ? 5 : 30) * DAY).slice(0, 6) });
+  write(FILE.home, { at: now, free, sales, videos: log.videos, wall: log.wall?.length ? log.wall.map(x => x.id) : WALL, video: mine.video, posts: mine.posts.filter(p => !p.end || p.end > now), news: log.news.filter(n => now - n.date < (/free play days/i.test(n.title) ? 5 : 30) * DAY).slice(0, 6) });
   if (full) await guard('Every store', () => everyStore(deals, now));      // last, so a slow store never holds back the page's own prices
   write(FILE.log, log);
   const bad = Object.entries(st).filter(([, s]) => s.note !== 'OK').map(([n, s]) => `${n}: ${s.note}`);
