@@ -10,6 +10,8 @@ GitHub Actions runs `scripts/update.mjs` every hour. Free games and news are che
 
 Every game in the deals is also looked up in the other stores, so a tap on a deal shows its price on Steam, Xbox, PlayStation and Epic. Those prices are in `site/data/games.json`. An Epic price is asked from CheapShark at the moment a visitor opens the game.
 
+The slide about the channel fills itself too: the wall of video covers and the newest video come from YouTube, so a new upload shows up within about an hour. A cover that is used for many streams is shown once.
+
 If one store does not answer, its last good prices stay and the other stores still update.
 
 ## What to change
