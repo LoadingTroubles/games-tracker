@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Free Games & Deals by Loading Troubles</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Every free game and the best discounts on Steam, Epic, Xbox and PlayStation in India. Updates by itself every hour.">
+<meta name="theme-color" content="#070a12">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Free Games & Deals by Loading Troubles">
+<meta property="og:description" content="Every free game and the best discounts on Steam, Epic, Xbox and PlayStation. Updates by itself every hour.">
+<meta property="og:image" content="__SITE__/img/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/icon.png">
+<link rel="apple-touch-icon" href="img/icon.png">
+<link rel="preload" href="data/home.json" as="fetch" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Outfit:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <symbol id="yt" viewBox="0 0 24 24"><path fill="currentColor" d="M23.5 6.5a3 3 0 0 0-2.1-2.1C19.5 3.9 12 3.9 12 3.9s-7.5 0-9.4.5A3 3 0 0 0 .5 6.5 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.5 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.5zM9.6 15.5v-7l6.3 3.5z"/></symbol>
+  <symbol id="ig" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1"><rect x="2.6" y="2.6" width="18.8" height="18.8" rx="5.4"/><circle cx="12" cy="12" r="4.4"/></g><circle cx="17.5" cy="6.5" r="1.4" fill="currentColor"/></symbol>
+  <symbol id="save" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4.6L6 21z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="tick" viewBox="0 0 24 24"><path d="M4 12.5l5.2 5.2L20 6.5" fill="none" stroke="currentColor" stroke-width="3.2"/></symbol>
+  <symbol id="find" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></g></symbol>
+  <symbol id="gift" viewBox="0 0 24 24"><path d="M3 8h18v4H3zM5 12v8h14v-8M12 8v12M12 8C9 8 6.500 7 7 5s4-1 5 3c1-4 4.500-5 5-3s-2 3-5 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4"/></symbol>
+  <symbol id="fwd" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4"/></symbol>
+  <symbol id="stop" viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor"/></symbol>
+  <symbol id="tag" viewBox="0 0 24 24"><path d="M3 12V3h9l9 9-9 9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/></symbol>
+</svg>
+
+<header class="bar" id="top">
+  <a class="brand" href="#top"><img src="img/icon.png" alt="" width="42" height="42"><span><b>Free Games & Deals</b><small>by Loading Troubles</small></span></a>
+  <nav aria-label="Sections"><a href="#free">Free now</a><a href="#deals">Deals</a><a href="#channel">Videos</a><a href="#help">How it works</a></nav>
+  <button class="level" id="bagOpen" aria-haspopup="dialog"><span><b id="lvNo">Level 1</b><small id="lvName">Rookie</small></span><i><em id="lvBar"></em></i></button>
+  <a class="soc yt" data-go="yt" href="https://loading.oia.bio/troubles" target="_blank" rel="noopener"><svg><use href="#yt"/></svg><span>Subscribe</span></a>
+  <a class="soc ig" data-go="ig" href="https://www.instagram.com/loading_troubles/" target="_blank" rel="noopener"><svg><use href="#ig"/></svg><span>Follow</span></a>
+</header>
+
+<main>
+  <div id="posts"></div>
+
+  <section class="hero" id="free" aria-roledescription="carousel" aria-label="Free now, and what is next">
+    <div class="arts" id="arts" aria-hidden="true"></div>
+    <div class="wrap">
+      <div class="lead">
+        <p class="what">Every free game and the best discounts on Steam, Epic, Xbox and PlayStation.<span class="more"> Updates by itself every hour.</span></p>
+        <div class="ctl" id="ctl" hidden><button id="prev" type="button" aria-label="Previous"><svg><use href="#back"/></svg></button><button id="pause" type="button" aria-label="Pause the slideshow"><svg><use href="#stop"/></svg></button><button id="next" type="button" aria-label="Next"><svg><use href="#fwd"/></svg></button></div>
+      </div>
+      <div class="slides" id="slides">
+        <div class="slide on"><div class="now"><h1 class="big" id="heroTitle">Loading the free games</h1></div></div>
+        <div class="slide host" id="host" inert>
+          <div class="now">
+            <p class="kind">The channel behind this page</p>
+            <h2 class="big long">Loading Troubles finds the loot</h2>
+            <ul class="topics"><li>Free games</li><li>GTA 6</li><li>Valorant</li></ul>
+            <p class="games"><span class="more">Subscribe once and the next free game finds you.</span></p>
+            <div class="two">
+              <a class="soc yt" data-go="yt" href="https://loading.oia.bio/troubles" target="_blank" rel="noopener"><svg><use href="#yt"/></svg><span>Subscribe</span></a>
+              <a class="soc ig" data-go="ig" href="https://www.instagram.com/loading_troubles/" target="_blank" rel="noopener"><svg><use href="#ig"/></svg><span>Follow</span></a>
+            </div>
+          </div>
+          <div class="stage" id="stage"><picture><source media="(prefers-reduced-motion: reduce)" srcset="img/skull-still.webp"><img class="skull" src="img/skull-idle.webp" alt="Trouble Skull, the channel mascot, playing with a controller" width="420" height="420"></picture></div>
+        </div>
+      </div>
+      <div class="belt" id="belt">
+        <div class="rail" id="rail"></div>
+        <button class="end" id="left" type="button" aria-label="Show the boxes on the left" hidden><svg><use href="#back"/></svg></button>
+        <button class="end right" id="right" type="button" aria-label="Show the boxes on the right" hidden><svg><use href="#fwd"/></svg></button>
+        <input class="slider" id="slider" type="range" min="0" max="1000" value="0" aria-label="Move along the boxes" hidden>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap shop" id="deals" aria-labelledby="dealsTitle">
+    <div class="head"><div><h2 id="dealsTitle">Deals</h2><p id="dealsText">Loading today's prices</p></div>
+      <label class="search"><svg><use href="#find"/></svg><input id="q" type="search" placeholder="Search a game" autocomplete="off" aria-label="Search a game"></label></div>
+    <div class="stores" id="stores" role="group" aria-label="Stores"></div>
+    <div class="modes"><div class="tabs" id="modes" role="group" aria-label="Lists"></div>
+      <label class="sort">Sort <select id="sort"><option value="best">Best first</option><option value="off">Biggest cut</option><option value="low">Lowest price</option><option value="soon">Ending first</option></select></label></div>
+    <div class="grid" id="grid"></div>
+    <div class="none" id="none" hidden><img src="img/skull-think.webp" alt="" width="150" height="150"><p></p></div>
+    <button class="btn line" id="moreDeals" hidden>Show more deals</button>
+  </section>
+
+  <section class="channel" id="channel" aria-labelledby="chTitle">
+    <div class="wrap">
+      <div class="call">
+        <h2 id="chTitle">Free games go live without warning. The channel catches them.</h2>
+        <div class="quests" id="quests"></div>
+      </div>
+      <div class="vids" id="vids"></div>
+    </div>
+  </section>
+
+  <section class="pass" id="passBox" hidden>
+    <div class="wrap">
+      <div class="head"><div><h2 id="passName"></h2><p id="passText"></p></div><div class="haul"><b id="haulSum"></b><small id="haulText"></small></div></div>
+      <div class="track"><em id="trackBar"></em></div>
+      <div class="tiles" id="tiles"></div>
+    </div>
+  </section>
+
+  <section class="wrap help" id="help">
+    <div>
+      <h2>How it works</h2>
+      <dl>
+        <div><dt>Save this link</dt><dd>It never changes. Free games are checked every hour and store prices every 6 hours.</dd></div>
+        <div><dt>Claim on the official store</dt><dd>Every button opens the real store page. A game marked "Yours to keep" stays in your library for good.</dd></div>
+        <div><dt>Loot tiers</dt><dd class="tiers"><span><b class="t4">Legendary</b> 90% off or more</span><span><b class="t3">Mythic</b> 75% or more</span><span><b class="t2">Rare</b> 50% or more</span><span><b class="t1">Common</b> under 50%</span></dd></div>
+        <div><dt>XP and levels</dt><dd>Mark a free game as claimed and its price becomes your XP. It is just for fun, and it is saved only on this device.</dd></div>
+        <div><dt>Is the price exact?</dt><dd>It was exact when we checked. Stores can change a price any time, so look once more before you pay. Epic discounts are US prices.</dd></div>
+      </dl>
+    </div>
+    <div id="newsBox" hidden><h2>Store news</h2><ul class="news" id="news"></ul></div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <img src="img/avatar.webp" alt="Loading Troubles" width="96" height="96" loading="lazy">
+    <div><b>Loading Troubles</b><p>Made this page so you never miss a free game again. Send it to one friend who still pays full price.</p></div>
+    <div class="two">
+      <a class="soc yt" data-go="yt" href="https://loading.oia.bio/troubles" target="_blank" rel="noopener"><svg><use href="#yt"/></svg><span>Subscribe on YouTube</span></a>
+      <a class="soc ig" data-go="ig" href="https://www.instagram.com/loading_troubles/" target="_blank" rel="noopener"><svg><use href="#ig"/></svg><span>Follow on Instagram</span></a>
+      <button class="btn line" id="share">Send to a friend</button>
+    </div>
+    <p class="fine"><span id="updated"></span> Prices come from the stores' own pages, and Epic discounts from CheapShark. Not connected with Valve, Epic Games, Microsoft or Sony. Game pictures belong to their publishers.</p>
+  </div>
+</footer>
+
+<nav class="dock" aria-label="Quick links">
+  <a href="#free"><svg><use href="#gift"/></svg>Free</a>
+  <a href="#deals"><svg><use href="#tag"/></svg>Deals</a>
+  <a class="yt" data-go="yt" href="https://loading.oia.bio/troubles" target="_blank" rel="noopener"><svg><use href="#yt"/></svg>Subscribe</a>
+  <a class="ig" data-go="ig" href="https://www.instagram.com/loading_troubles/" target="_blank" rel="noopener"><svg><use href="#ig"/></svg>Follow</a>
+</nav>
+
+<dialog id="bag" aria-labelledby="bagTitle">
+  <button class="x" id="bagClose" aria-label="Close">&times;</button>
+  <h2 id="bagTitle"></h2><p id="bagText"></p>
+  <div class="track"><em id="bagBar"></em></div>
+  <ul id="bagList"></ul>
+  <button class="link" id="bagReset">Start again from zero</button>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
+<noscript><p class="wrap">This page needs JavaScript to show today's prices.</p></noscript>
+<script src="app.js"></script>
+</body>
+</html>
