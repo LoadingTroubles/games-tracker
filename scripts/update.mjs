@@ -6,12 +6,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = process.env.DEALS_ROOT || path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const FILE = { home: 'site/data/home.json', deals: 'site/data/deals.json', log: 'state/log.json', mine: 'my-page.txt' };
+const FILE = { home: 'site/data/home.json', deals: 'site/data/deals.json', games: 'site/data/games.json', log: 'state/log.json', mine: 'my-page.txt' };
 const HOUR = 3600e3, DAY = 24 * HOUR;
 const FULL_EVERY = 5.5 * HOUR, RETRY = 1.9 * HOUR;             // store prices: every 6 hours, a failed store again after 2
 const CHANNEL = 'UCcuswlMNyaSz93rIp18DIeQ';                    // YouTube channel id of @LoadingTroubles
 const SHEET = '1UmCv6BY0H2dtuskt4yv9PzgzXphudAYg4vSrc7syU4A';  // the older Google Sheet, used as a spare if a store blocks GitHub
 const STORES = ['Steam', 'Xbox', 'PlayStation', 'Epic'];
+const LOOK = +(process.env.LOOK || 200);                       // how many games are looked up in each store in one full run
 const UA = 'Mozilla/5.0 (compatible; FreeGamesDealsPage/1.0)';
 
 const read = (f, or) => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8')); } catch { return or; } };
@@ -49,12 +50,20 @@ const safeUrl = u => /^https:\/\//.test(String(u)) ? String(u) : '';
 
 /** "EA SPORTS FC 27 Standard Edition PS4 & PS5" and "EA SPORTS FC 27" are the same game. A Deluxe Edition is not. */
 export function norm(t) {
-  return String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[™®©]/g, '').replace(/\([^)]*\)/g, ' ')
+  return String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[™®©]/g, '').replace(/\((?![^)]*\b(?:19|20)\d\d\b)[^)]*\)/g, ' ')      // "(1993)" stays: it tells an old game from its remake
     .replace(/\b(xbox series x\|s|xbox series x ?& ?s|xbox series|xbox one|xbox|windows|for pc|ps4|ps5|ps vr2?|x\|s)\b/g, ' ').replace(/\b(standard|digital standard|cross-gen) (edition|bundle)\b/g, ' ').replace(/\b(digital )?version\b/g, ' ')
     .replace(/&/g, ' ').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').replace(/\b(and|the)\b/g, ' ').replace(/\s+/g, ' ').trim();
 }
 /** Same game, any edition, so one game does not fill three places of a top list. */
-export const family = t => norm(t).replace(/\b(digital|deluxe|ultimate|gold|complete|premium|reloaded|goty|game of year|extras|edition|bundle|cross gen)\b/g, ' ').replace(/\s+/g, ' ').trim() || norm(t);
+export const family = t => norm(t).replace(/\b(digital|deluxe|ultimate|gold|complete|premium|reloaded|goty|game of year|extras|console|edition|bundle|cross gen)\b/g, ' ').replace(/\s+/g, ' ').trim() || norm(t);
+
+/** One name for a game in every store: "Hades II" and "HADES 2" are the same. */
+const ROMAN = { ii: 2, iii: 3, iv: 4, vi: 6, vii: 7, viii: 8, ix: 9 };
+export const key = t => norm(t).split(' ').map(w => ROMAN[w] || w).join('');
+const kin = t => key(family(t));
+/** What to type into a store's search box: the plain name, without "PS5 Version" or "Deluxe Edition". */
+export const words = t => String(t).replace(/[™®©]/g, ' ').replace(/\([^)]*\)/g, ' ').replace(/\b(for )?(xbox series x\|s|xbox series x ?& ?s|xbox series|xbox one|xbox|windows|ps4|ps5)\b/gi, ' ').replace(/\bcross-gen (edition|bundle)\b|\b(digital )?version\b/gi, ' ').replace(/\s+/g, ' ').replace(/[\s&|,:+–—-]+$/, '')
+  .replace(/[\s:–—-]+(digital )?(standard|deluxe|ultimate|gold|complete|premium|goty|game of the year|console)( edition| bundle)?$/i, '').replace(/[\s&|,:+–—-]+$/, '').trim() || String(t);
 
 /* ------------------------------------------------------------------ Steam */
 
@@ -65,7 +74,7 @@ async function steamInfo(ids) {
   for (const t of res) for (const i of (json(t)?.response?.store_items || [])) {
     const b = i.best_purchase_option, d = b?.active_discounts?.[0], v = i.reviews?.summary_filtered, a = i.assets || {};
     const pic = f => f && a.asset_url_format ? 'https://shared.fastly.steamstatic.com/store_item_assets/' + a.asset_url_format.replace('${FILENAME}', f) : '';
-    out[i.appid] = { type: i.type, ends: (d?.discount_end_date || b?.free_to_keep_ends || 0) * 1000, reviews: v?.review_count || 0, rating: v?.percent_positive || 0, img: pic(a.header), hero: pic(a.library_hero), poster: pic(a.library_capsule_2x || a.library_capsule || a.main_capsule_2x || a.main_capsule), parent: i.related_items?.parent_appid || 0 };
+    out[i.appid] = { type: i.type, soon: !!i.is_coming_soon, free: !!i.is_free, now: +b?.final_price_in_cents / 100, was: +(b?.original_price_in_cents || b?.final_price_in_cents) / 100, ends: (d?.discount_end_date || b?.free_to_keep_ends || 0) * 1000, reviews: v?.review_count || 0, rating: v?.percent_positive || 0, img: pic(a.header), hero: pic(a.library_hero), poster: pic(a.library_capsule_2x || a.library_capsule || a.main_capsule_2x || a.main_capsule), parent: i.related_items?.parent_appid || 0 };
   }
   return out;
 }
@@ -165,7 +174,7 @@ async function epicDeals() {
     out.push({ id: d.gameID, app: +d.steamAppID || 0, title: d.title, was, now, cur: 'USD', off: Math.round(+d.savings), rating: rating || 0, reviews: n || 0, ends: 0, link: 'https://www.cheapshark.com/redirect?dealID=' + d.dealID, img: d.thumb, rank: 0, info: 'PC' });
   }
   const pics = await steamInfo(out.map(d => d.app).filter(Boolean)).catch(() => ({}));
-  out.sort((a, b) => b.reviews - a.reviews).forEach((d, i) => { d.rank = i + 1; d.img = pics[d.app]?.img || d.img; delete d.app; });
+  out.sort((a, b) => b.reviews - a.reviews).forEach((d, i) => { d.rank = i + 1; d.img = pics[d.app]?.img || d.img; });
   return { deals: out, total: out.length };
 }
 
@@ -301,6 +310,68 @@ export function myPage(text) {
   }
   return out;
 }
+/* ------------------------------------------------------------------ one game in every store, for the pop-up */
+
+const pool = async (list, n, f) => { let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < list.length) await f(list[i++]); })); };
+const PS_SEARCH = '4df6284f982e57bec70f23c77e2c219dc792eb19af7fb3d3a81767aa3f1958aa', MS = 'https://displaycatalog.mp.microsoft.com/v7.0/';
+/** Each store's own search. null means it did not answer; an empty list means it has no such game. */
+const FIND = {
+  Steam: async q => json(await get('https://store.steampowered.com/api/storesearch/?l=english&cc=IN&term=' + encodeURIComponent(q)))?.items?.filter(x => x.type === 'app').map(x => ({ id: x.id, t: x.name })),
+  Xbox: async q => { const h = await get('https://www.xbox.com/en-IN/search/results/games?q=' + encodeURIComponent(q)); let all; try { all = xboxState(h).core2.products.productSummaries; } catch { return null; }
+    return Object.values(all || {}).filter(p => p.productKind === 'Game').map(p => ({ id: p.productId, t: p.title, buy: (p.specificPrices?.purchaseable || []).some(a => a.eligibilityInfo.eligibility === 'None') })).sort((a, b) => b.buy - a.buy).map(({ buy, ...p }) => p); },
+  PlayStation: async q => json(await get('https://web.np.playstation.com/api/graphql/v1/op?operationName=getSearchResults&variables=' + encodeURIComponent(JSON.stringify({ countryCode: 'IN', languageCode: 'en', nextCursor: '', pageOffset: 0, pageSize: 24, searchTerm: q })) + '&extensions=' + encodeURIComponent(JSON.stringify({ persistedQuery: { version: 1, sha256Hash: PS_SEARCH } })), { 'content-type': 'application/json', 'x-psn-store-locale-override': 'en-IN' }))?.data?.universalSearch?.results
+    ?.filter(p => p.__typename === 'Product' && /GAME|EDITION/.test(p.storeDisplayClassification) && !/ADD_ON|DEMO|TRIAL|CURRENCY/.test(p.storeDisplayClassification)).map(p => {
+      const pr = p.price || {}, was = /^Rs/.test(pr.basePrice || '') ? money(pr.basePrice) : 0, member = pr.isTiedToSubscription || (pr.serviceBranding || []).some(b => b !== 'NONE');      // a price for PS Plus members only is not everyone's price
+      return { id: p.id, t: p.name, on: (p.platforms || []).join(', '), ...(pr.isFree ? { now: 0, was: 0 } : was ? { now: (!member && money(pr.discountedPrice)) || was, was } : {}) };
+    }),
+};
+/** The same game first, then other editions of it. Those keep their own name, so the pop-up can say which one it is. */
+function matches(list, title) {
+  const g = key(title), f = kin(title), own = list.filter(x => key(x.t) === g), other = list.filter(x => key(x.t) !== g && kin(x.t) === f);
+  return [...own.slice(0, 3).map(({ t, ...x }) => x), ...other.slice(0, 3).map(x => ({ ...x, t: x.t.replace(/[™®©]/g, '') }))];
+}
+async function xboxPrices(ids) {
+  const out = {}, chunks = []; for (let i = 0; i < ids.length; i += 20) chunks.push(ids.slice(i, i + 20));
+  await pool(chunks, 4, async c => {
+    for (const p of json(await get(MS + 'products?market=IN&languages=en-IN&fieldsTemplate=Details&bigIds=' + c.join()))?.Products || []) {
+      const a = (p.DisplaySkuAvailabilities || []).filter(s => s.Sku?.SkuType === 'full' && !s.Sku.Properties?.IsTrial).flatMap(s => s.Availabilities || []).filter(x => x.Actions?.includes('Purchase') && x.Actions.includes('Browse') && x.OrderManagementData?.Price?.CurrencyCode === 'INR');
+      const paid = a.find(x => x.OrderManagementData.Price.MSRP > 0), pr = paid?.OrderManagementData.Price, end = Date.parse(paid?.Conditions?.EndDate) || 0, gen = p.Properties?.XboxConsoleGenCompatible || [];
+      const pc = a.some(x => (x.Conditions?.ClientConditions?.AllowedPlatforms || []).some(z => z.PlatformName === 'Windows.Desktop'));
+      out[p.ProductId] = { ...(pr ? { now: Math.round(pr.ListPrice), was: pr.MSRP } : a.length ? { now: 0, was: 0 } : {}), ends: pr && pr.ListPrice < pr.MSRP && end < Date.now() + 120 * DAY ? end : 0, on: [gen.includes('ConsoleGen9') && 'Series X|S', gen.includes('ConsoleGen8') && 'Xbox One', pc && 'PC'].filter(Boolean).join(', ') };
+    }
+  });
+  return out;
+}
+/** Looks for every game on the page in the other stores too, sale or no sale. A game is searched once and remembered; its price is read again in every full run (PlayStation: once a day). */
+async function everyStore(deals, now) {
+  const old = read(FILE.games, { games: {} }).games || {}, games = {}, keep = Object.entries(old).filter(([, e]) => now - e.seen < 14 * DAY);
+  for (const d of deals.slice().sort((a, b) => a.rank - b.rank)) {
+    const g = key(d.title), e = games[g] ||= { ...old[g], t: d.title }; e.seen = now; if (d.title.length < e.t.length) e.t = d.title;
+    const app = d.store === 'Steam' ? d.id : d.app; if (app && !e.Steam?.o.length) e.Steam = { at: now, o: [{ id: app }] };      // Steam's number is already known
+  }
+  const list = Object.values(games), late = { Steam: 30 * DAY, Xbox: 30 * DAY, PlayStation: 20 * HOUR };
+  await Promise.all(Object.keys(FIND).map(async s => {
+    let silent = 0; const todo = list.filter(e => !e[s] || now - e[s].at > (e[s].o.length ? late[s] : 7 * DAY)).sort((a, b) => (a[s]?.at || 0) - (b[s]?.at || 0)).slice(0, LOOK);
+    await pool(todo, 4, async e => {
+      if (silent > 3 || Date.now() - now > 150e3) return;             // a store that stops answering is left alone until the next run
+      const r = await FIND[s](words(e.t)); if (!r) { silent++; return; } silent = 0;
+      e[s] = { at: now, o: matches(r, e.t).map(o => s === 'PlayStation' ? { ...o, at: now, link: 'https://store.playstation.com/en-in/product/' + o.id } : o) };
+    });
+  }));
+  const ids = s => uniq(list.flatMap(e => e[s]?.o.map(o => o.id) || []));
+  const [st, xb, map] = await Promise.all([steamInfo(ids('Steam')), xboxPrices(ids('Xbox')), get('https://store-content-ipv4.ak.epicgames.com/api/content/productmapping').then(json)]);
+  const onEpic = new Map(Object.values(map || {}).map(x => [key(String(x).replace(/--?[0-9a-f]{6}$/, '').replace(/-/g, ' ')), String(x)]));
+  for (const [g, e] of Object.entries(games)) {
+    for (const o of e.Steam?.o || []) { const i = st[o.id]; if (!i) continue; delete o.now; delete o.was; Object.assign(o, { on: 'PC', at: now, ends: i.ends, soon: i.soon || undefined, link: 'https://store.steampowered.com/app/' + o.id + '/' }, i.free ? { now: 0, was: 0 } : i.now > 0 ? { now: i.now, was: i.was } : {}); }
+    if (e.Steam) e.Steam.o = e.Steam.o.filter(o => !st[o.id]?.type);      // an add-on or a demo with the same name is not the game
+    for (const o of e.Xbox?.o || []) { const i = xb[o.id]; if (!i) continue; delete o.now; delete o.was; Object.assign(o, i, { at: now, link: 'https://www.xbox.com/en-IN/games/store/' + slug(o.t || e.t) + '/' + o.id }); }
+    for (const n of Object.keys(FIND)) if (e[n]?.o.some(o => o.now !== undefined)) e[n].o = e[n].o.filter(o => o.now !== undefined);      // Game Pass has its own entry without a price: not needed next to the real one
+    if (onEpic.has(g)) e.Epic = onEpic.get(g);
+  }
+  write(FILE.games, { at: now, games: { ...Object.fromEntries(keep), ...games } });
+  return list.filter(e => e.Steam && e.Xbox && e.PlayStation).length;
+}
+
 /* ------------------------------------------------------------------ choosing what to show */
 
 const good = d => !d.rating || d.rating >= 72;
@@ -366,11 +437,12 @@ export async function run(full) {
   const sales = STORES.map(s => { const m = mine.sales[s], on = m && (!m.end || m.end > now); return { store: s, name: on ? m.name : of(s).length >= 20 ? saleName(s, log.news, now) : '', end: (on && m.end) || saleEnd(of(s), now), rows: of(s).length, total: st[s]?.total || 0, at: st[s]?.ok || 0 }; });
   deals.sort((a, b) => STORES.indexOf(a.store) - STORES.indexOf(b.store) || a.rank - b.rank);
   const pick = choose(deals), group = {};
-  for (const d of deals) (group[norm(d.title)] ||= []).push(d);
-  const out = deals.map(d => { const also = {}; for (const x of group[norm(d.title)]) if (x.store !== d.store && (!also[x.store] || x.now < also[x.store].now)) also[x.store] = { store: x.store, now: x.now, cur: x.cur, link: x.link }; const a = Object.values(also); return { ...d, g: norm(d.title), also: a.length ? a : undefined }; });
-  const free = log.free.filter(f => f.event && f.eventNo || !f.end || f.end > now - 2 * DAY);
+  for (const d of deals) (group[key(d.title)] ||= []).push(d);
+  const out = deals.map(d => { const also = {}; for (const x of group[key(d.title)]) if (x.store !== d.store && (!also[x.store] || x.now < also[x.store].now)) also[x.store] = { store: x.store, now: x.now, cur: x.cur, link: x.link }; const a = Object.values(also); return { ...d, g: key(d.title), also: a.length ? a : undefined }; });
+  const free = log.free.filter(f => f.event && f.eventNo || !f.end || f.end > now - 2 * DAY).map(f => f.type === 'keep' ? { ...f, g: key(f.title) } : f);
   write(FILE.deals, { at: now, rate: log.rate, top: pick.top, cheap: pick.cheap, deals: out });
   write(FILE.home, { at: now, free, sales, videos: log.videos, video: mine.video, posts: mine.posts.filter(p => !p.end || p.end > now), news: log.news.filter(n => now - n.date < (/free play days/i.test(n.title) ? 5 : 30) * DAY).slice(0, 6) });
+  if (full) await guard('Every store', () => everyStore(deals, now));      // last, so a slow store never holds back the page's own prices
   write(FILE.log, log);
   const bad = Object.entries(st).filter(([, s]) => s.note !== 'OK').map(([n, s]) => `${n}: ${s.note}`);
   console.log(`${full ? 'Full' : 'Quick'} update: ${STORES.map(s => s + ' ' + of(s).length).join(', ')}, free ${free.length}, videos ${log.videos.length}, ${Math.round((Date.now() - now) / 100) / 10} s${bad.length ? '\nNot fresh: ' + bad.join('; ') : ''}`);
