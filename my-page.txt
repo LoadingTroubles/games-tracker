@@ -1,0 +1,18 @@
+Your own words on the page. Change a line, press "Commit changes", and it shows after the next update (within an hour).
+A line only counts when it starts with ANNOUNCE:, SALE: or VIDEO: . To switch a line off, put a # in front of it.
+
+
+1) ANNOUNCEMENTS: a message at the top of the page.
+   How to write it ->  ANNOUNCE: title | details | link | until date       (details, link and date can be left out)
+
+# ANNOUNCE: New video is out | How this page works, in 5 minutes | https://youtu.be/XXXXXXXXXXX | until 10 Jan 2027 9:00 PM
+
+
+2) SALE NAMES: store | name of the sale | end date.    Without a line here the page just says "Steam deals".
+
+SALE: Epic | Epic Holiday Sale | 7 Jan 2027 9:30 PM
+
+
+3) YOUR MAIN VIDEO: the one that explains this page. Put its link here once it is up.
+
+# VIDEO: https://youtu.be/XXXXXXXXXXX
