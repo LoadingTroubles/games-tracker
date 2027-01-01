@@ -111,6 +111,7 @@
       <h2>How it works</h2>
       <dl>
         <div><dt>Save this link</dt><dd>It never changes. Free games are checked every hour and store prices every 6 hours.</dd></div>
+        <div><dt>Compare one game</dt><dd>Tap any deal to see that game's price on Steam, Xbox, PlayStation and Epic, on sale or not, with a button for each store.</dd></div>
         <div><dt>Claim on the official store</dt><dd>Every button opens the real store page. A game marked "Yours to keep" stays in your library for good.</dd></div>
         <div><dt>Loot tiers</dt><dd class="tiers"><span><b class="t4">Legendary</b> 90% off or more</span><span><b class="t3">Mythic</b> 75% or more</span><span><b class="t2">Rare</b> 50% or more</span><span><b class="t1">Common</b> under 50%</span></dd></div>
         <div><dt>XP and levels</dt><dd>Mark a free game as claimed and its price becomes your XP. It is just for fun, and it is saved only on this device.</dd></div>
@@ -147,6 +148,15 @@
   <div class="track"><em id="bagBar"></em></div>
   <ul id="bagList"></ul>
   <button class="link" id="bagReset">Start again from zero</button>
+</dialog>
+<dialog id="game" aria-labelledby="gameTitle">
+  <div class="in" id="gameIn">
+    <div class="top"><div class="pic" id="gamePic"></div>
+      <div><h2 id="gameTitle"></h2><p id="gameLiked"></p><p class="verdict" id="gameBest" role="status"></p></div></div>
+    <ul id="gameRows"></ul>
+    <div class="end-row"><button class="btn line" id="gameKeep" type="button"><svg><use href="#save"/></svg><span></span></button><button class="btn line" id="gameShare" type="button">Share</button><p id="gameTime"></p></div>
+  </div>
+  <button class="x" id="gameClose" type="button" autofocus aria-label="Close">&times;</button>
 </dialog>
 <div class="toast" id="toast" role="status"></div>
 <noscript><p class="wrap">This page needs JavaScript to show today's prices.</p></noscript>

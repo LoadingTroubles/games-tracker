@@ -43,9 +43,9 @@ function player() {
   $('bagReset').hidden = !l.x;
 }
 let hide;
-function gain(amount, text, before) {
-  const l = level(), up = l.i > before, t = $('toast');
-  t.replaceChildren(el('img', { src: 'img/skull-laugh.webp', alt: '' }), el('span', {}, up ? `Level ${l.no}: ${l.name}!` : `+${amount.toLocaleString('en-IN')} XP`, el('small', {}, text)));
+function gain(amount, text, before) { const l = level(); note(l.i > before ? `Level ${l.no}: ${l.name}!` : `+${amount.toLocaleString('en-IN')} XP`, text); }
+function note(big, text) {
+  const t = $('toast'); t.replaceChildren(el('img', { src: 'img/skull-laugh.webp', alt: '' }), el('span', {}, big, el('small', {}, text)));
   t.classList.add('on'); clearTimeout(hide); hide = setTimeout(() => t.classList.remove('on'), 2600);
 }
 function claim(f) {
@@ -204,17 +204,17 @@ function dealCard(d) {
     el('div', { class: 'pic' }, img(d.img)),
     el('button', { class: 'keep', 'aria-label': 'Save ' + d.title, 'aria-pressed': !!me.saved[d.key] + '', onclick: e => { if (me.saved[d.key]) delete me.saved[d.key]; else me.saved[d.key] = 1; e.currentTarget.setAttribute('aria-pressed', !!me.saved[d.key]); keepMe(); modes(); if (view.mode === 'saved') deals(); } }, icon('save')),
     el('div', { class: 'body' },
-      el('div', { class: 'name' }, el('h3', {}, el('a', { href: web(d.link), ...out }, d.title)),
+      el('div', { class: 'name' }, el('h3', {}, el('a', { href: '#game=' + encodeURIComponent(d.g), 'aria-haspopup': 'dialog' }, d.title)),
       el('p', { class: 'meta' }, d.rating ? `${d.rating}% liked${d.reviews ? ` (${short(d.reviews)})` : ''}` : d.info)),
       el('div', { class: 'cost' }, el('b', {}, price(d.now, d.cur)), el('s', {}, price(d.was, d.cur)), el('i', { title: name }, `-${d.off}%`)),
       el('div', { class: 'foot' }, el('span', { class: 'st ' + d.store }, d.store + (d.cur === 'USD' ? ', US price' : '')), el('span', { class: hot && 'hot' }, d.ends ? left(d.ends) + ' left' : '')),
-      d.also ? el('div', { class: 'also' }, d.also.map(a => el('a', { href: web(a.link), ...out }, `${a.store} ${price(a.now, a.cur)}`))) : null));
+      d.also ? el('div', { class: 'also' }, d.also.map(a => el('span', {}, `${a.store} ${price(a.now, a.cur)}`))) : null));
 }
 function deals() {
   const list = pickDeals(), q = view.q.trim();
   const n = Math.ceil(view.n / columns()) * columns();                   // whole rows only, so the last row never has a hole
   $('grid').replaceChildren(...list.slice(0, n).map(dealCard)); $('moreDeals').hidden = list.length <= n;
-  $('dealsText').textContent = !shop.at ? "Loading today's prices" : q ? `${many(list.length, 'deal')} for "${q}"` : ABOUT[view.mode] + (Date.now() - shop.at > 14 * HOUR ? ` Prices from ${moment(shop.at)}.` : '');
+  $('dealsText').textContent = !shop.at ? "Loading today's prices" : q ? `${many(list.length, 'deal')} for "${q}"` : ABOUT[view.mode] + ' Tap a game to see its price in every store.' + (Date.now() - shop.at > 14 * HOUR ? ` Prices from ${moment(shop.at)}.` : '');
   $('none').hidden = !shop.at || list.length > 0;
   $('none').querySelector('p').textContent = q ? `"${q}" is not on sale in the deals we track right now. Try a shorter name.` : view.mode === 'saved' ? 'Nothing saved yet. Tap the ribbon on a deal to keep it here.' : 'Nothing in this list right now. Try another store or list.';
 }
@@ -226,6 +226,67 @@ function stores() {
   $('stores').replaceChildren(...STORES.map(s => { const x = home.sales.find(a => a.store === s) || {}, on = x.end > Date.now(), n = shop.deals.filter(d => d.store === s).length || x.rows || 0;
     return el('button', { class: s, 'aria-pressed': view.stores.has(s) + '', onclick: () => { view.stores.has(s) ? view.stores.delete(s) : view.stores.add(s); view.n = 24; stores(); deals(); } }, el('b', {}, s), el('span', {}, x.name ? x.name.replace(/^Epic Holiday/, 'Holiday').replace(new RegExp('^' + s + ' '), '') + (on ? `, ends ${moment(x.end)}` : '') : on ? `Most deals end ${moment(x.end)}` : `${n} deals tracked`)); }));
 }
+
+/* ---------------------------------------------------------------- one game in every store */
+
+const box = $('game'), ROWS = { Steam: 'https://store.steampowered.com/search/?term=', Xbox: 'https://www.xbox.com/en-IN/search/results/games?q=', PlayStation: 'https://store.playstation.com/en-in/search/', Epic: 'https://store.epicgames.com/en-US/browse?sortBy=relevancy&sortDir=DESC&q=' };
+let book, asked = {}, open = '', mineToClose = false;
+/** data/games.json knows each game's price in the other stores, sale or no sale. It is only loaded when someone is about to open a game. */
+const getBook = () => book ||= load('games').catch(e => { console.error(e); book = null; return { games: {} }; });
+const plainName = t => t.replace(/[™®©]/g, ' ').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+/** Epic shows its prices only on its own page. CheapShark knows the ones on sale there, and wants to be asked only when a visitor opens a game. */
+function askEpic(g, title, app) {
+  return asked[g] ||= fetch('https://www.cheapshark.com/api/1.0/deals?storeID=25&' + (app ? 'steamAppID=' + app : 'exact=1&title=' + encodeURIComponent(plainName(title))), { signal: AbortSignal.timeout(7000) }).then(r => r.ok ? r.json() : Promise.reject(new Error('CheapShark ' + r.status)))
+    .then(l => (Array.isArray(l) ? l : []).map(d => ({ id: d.dealID, now: +d.salePrice, was: +d.normalPrice, cur: 'USD', on: 'PC', at: Date.now(), link: 'https://www.cheapshark.com/redirect?dealID=' + d.dealID })).filter(d => d.now > 0 && d.was > 0).sort((a, b) => a.now - b.now).slice(0, 1))
+    .catch(() => { delete asked[g]; return []; });
+}
+/** Everything we know about a game in one store: the same game first (cheapest on top), then a cheaper edition of it. */
+function inStore(s, g, info, epic) {
+  const now = Date.now(), own = shop.deals.filter(d => d.g === g && d.store === s && (!d.ends || d.ends > now)).map(d => ({ id: d.id, now: d.now, was: d.was, cur: d.cur, ends: d.ends, on: d.info, at: d.at, link: d.link }));
+  const ids = new Set(own.map(d => d.id + '')), gift = home.free.find(f => f.g === g && f.store === s && f.type === 'keep' && live(f));
+  const all = [...(gift ? [{ now: 0, was: 0, keep: gift.end, on: 'PC', at: home.at, link: gift.link }] : []), ...own, ...(s === 'Epic' ? (own.length || gift ? [] : epic || []) : info?.[s]?.o || []).filter(o => !ids.has(o.id + ''))].map(o => o.ends && o.ends < now ? { ...o, now: undefined, over: 1 } : o);
+  const cost = o => o.now === undefined ? 9e9 : o.cur === 'USD' ? o.now * shop.rate : o.now, by = (a, b) => cost(a) - cost(b), same = all.filter(o => !o.t).sort(by), other = all.filter(o => o.t && o.now !== undefined).sort(by);
+  const main = same[0] || other[0]; if (!main) return { s, state: s === 'Epic' ? (epic ? 'epic' : 'wait') : !info ? 'wait' : info[s] ? 'none' : 'new' };
+  return { s, main, cost: cost(main), same: !!same[0], more: [...other.filter(o => o !== main && cost(o) < cost(main)).slice(0, 1).map(o => ({ ...o, less: 1 })), ...same.slice(1).filter(o => o.now !== undefined)].slice(0, 3) };
+}
+const amount = o => o.now === 0 ? 'Free' : price(o.now, o.cur);
+function row(r, best, title, slug) {
+  const o = r.main, cut = o && o.now > 0 && o.was > o.now ? Math.round((1 - o.now / o.was) * 100) : 0, to = o ? web(o.link) : slug ? 'https://store.epicgames.com/en-US/p/' + encodeURIComponent(slug) : ROWS[r.s] + encodeURIComponent(plainName(title)), now = Date.now();
+  const note = o ? [r.same ? '' : 'Other edition: ' + plainName(o.t) + '.', o.over ? 'The sale just ended. The store shows the new price.' : o.soon ? 'Not out yet.' : o.now === undefined ? 'No price shown today.' : o.keep ? 'Yours to keep if you claim it before ' + moment(o.keep) + '.' : o.now === 0 ? 'Free to play.' : cut ? (o.ends ? left(o.ends) + ' left.' : 'On sale.') : 'No discount today.', o.cur === 'USD' ? 'US price, about ' + inr(o.now * shop.rate) + '. India can differ.' : '', o.at && now - o.at > 30 * HOUR ? 'Price from ' + day(o.at) + '.' : ''].filter(Boolean).join(' ')
+    : { wait: 'Checking the price', none: 'Not found on ' + r.s + '.', new: 'We have not checked this one yet.', epic: slug ? 'Sold on Epic. No discount found today.' : 'No Epic discount found today.' }[r.state];
+  return el('li', { class: 'plat ' + r.s + (best ? ' best' : '') + (o ? '' : ' off') },
+    el('div', { class: 'who' }, el('b', {}, r.s), el('small', {}, o?.on || (r.s === 'PlayStation' ? 'PS5, PS4' : r.s === 'Xbox' ? 'Series X|S, Xbox One' : 'PC'))),
+    el('div', { class: 'what' }, o && o.now !== undefined ? el('div', { class: 'cost ' + tier(cut)[0] }, el('b', {}, amount(o)), cut ? [el('s', {}, price(o.was, o.cur)), el('i', {}, `-${cut}%`)] : null) : null, el('p', { class: r.state === 'wait' && 'wait' }, note)),
+    el('a', { class: 'btn' + (best ? '' : ' line'), href: to, ...out, 'aria-label': (o || slug ? 'Open ' : 'Search ') + title + ' on ' + r.s }, (o || slug ? 'Open ' : 'Search ') + r.s),
+    r.more?.length ? el('ul', {}, r.more.map(m => el('li', { class: m.less && 'less' }, el('a', { href: web(m.link), ...out }, el('span', {}, m.t ? 'Costs less: ' + plainName(m.t) : (m.on || r.s) + ' version'), el('b', {}, amount(m)))))) : null);
+}
+function drawGame(g, info, epic) {
+  const d = shop.deals.filter(x => x.g === g).sort((a, b) => (a.cur === 'USD') - (b.cur === 'USD') || a.now - b.now)[0], known = d.title.length, title = shop.deals.filter(x => x.g === g).reduce((t, x) => plainName(x.title).length < t.length ? plainName(x.title) : t, plainName(d.title)), pic = shop.deals.find(x => x.g === g && x.store === 'Steam') || d;
+  const rows = STORES.map(s => inStore(s, g, info, epic)), priced = rows.filter(r => r.main && r.same && r.main.now !== undefined), rupee = priced.filter(r => r.main.cur !== 'USD'), fair = rupee.length ? rupee : priced, low = Math.min(...fair.map(r => r.cost)), best = fair.filter(r => r.cost <= low + 1);      // a US price is no rival for a rupee price
+  const names = best.map(r => r.s).join(' and '), rated = shop.deals.filter(x => x.g === g && x.rating).sort((a, b) => b.reviews - a.reviews)[0];
+  $('gamePic').replaceChildren(...[img(web(pic.img).replace(/\?w=\d+/, '?w=800'), pic.img)].filter(Boolean)); $('gameTitle').textContent = title;
+  $('gameLiked').textContent = rated ? `${rated.rating}% of players like it${rated.reviews ? ` (${short(rated.reviews)} reviews)` : ''}` : '';
+  $('gameBest').textContent = !info ? 'Comparing the stores' : !best.length ? 'No price to compare right now.' : low === 0 ? 'Free on ' + names + '.' : rows.filter(r => r.main && r.main.now !== undefined).length === 1 ? 'Only ' + names + ' has a price today: ' + amount(best[0].main) + '.' : (best.length === fair.length && best.length > 1 ? 'The same price on ' : 'Cheapest on ') + names + ': ' + amount(best[0].main) + '.';
+  const keep = $('gameKeep'), saved = !!me.saved[d.key]; keep.dataset.key = d.key; keep.setAttribute('aria-pressed', saved + ''); keep.querySelector('span').textContent = saved ? 'Saved' : 'Save this deal';
+  $('gameRows').replaceChildren(...rows.sort((a, b) => best.includes(b) - best.includes(a) || !!b.main - !!a.main || (a.cost ?? 0) - (b.cost ?? 0)).map(r => row(r, info && best.includes(r), title, r.s === 'Epic' && info?.Epic)));
+  $('gameRows').dataset.g = g; $('gameTime').textContent = `Checked ${moment(shop.at)} India time. Prices can change, so look once more before you pay.`;
+  return title;
+}
+async function openGame(g) {
+  if (!shop.deals.some(d => d.g === g)) { history.replaceState(null, '', location.pathname + location.search); note('That deal is over', 'These games are on sale now'); $('deals').scrollIntoView(); return; }
+  open = g; $('gameShare').textContent = 'Share'; const title = drawGame(g); if (!box.open) box.showModal(); $('gameIn').scrollTop = 0;
+  const info = (await getBook()).games?.[g] || {}; if (open !== g) return;
+  const need = !shop.deals.some(d => d.g === g && d.store === 'Epic') && !home.free.some(f => f.g === g && f.store === 'Epic' && live(f)); drawGame(g, info, need ? undefined : []); if (!need) return;
+  const epic = await askEpic(g, title, info.Steam?.o.find(o => !o.t)?.id); if (open === g) drawGame(g, info, epic);
+}
+/** The address carries the open game, so the back button closes it and the link can be sent to a friend. */
+function route(e) { const m = location.hash.match(/^#game=(.+)/); if (m) { mineToClose = !!e; let g = m[1]; try { g = decodeURIComponent(g); } catch { /* a broken link */ } openGame(g); } else if (box.open) box.close(); }
+addEventListener('hashchange', route);
+box.addEventListener('close', () => { open = ''; if (!/^#game=/.test(location.hash)) return; const shut = location.hash, clear = () => { if (!box.open && location.hash === shut) history.replaceState(null, '', location.pathname + location.search); }; if (mineToClose) { history.back(); setTimeout(clear, 600); } else clear(); });
+box.addEventListener('click', e => { if (e.target === box) box.close(); }); $('gameClose').addEventListener('click', () => box.close());
+$('gameKeep').addEventListener('click', e => { const k = e.currentTarget.dataset.key, on = !me.saved[k]; if (on) me.saved[k] = 1; else delete me.saved[k]; keepMe(); modes(); deals(); e.currentTarget.setAttribute('aria-pressed', on + ''); e.currentTarget.querySelector('span').textContent = on ? 'Saved' : 'Save this deal'; });
+$('gameShare').addEventListener('click', e => send(e.currentTarget, $('gameTitle').textContent + ': the price in every store', location.href));
+for (const t of ['pointerover', 'touchstart', 'focusin']) $('grid').addEventListener(t, getBook, { once: true, passive: true });
 
 /* ---------------------------------------------------------------- the channel */
 
@@ -253,7 +314,7 @@ const load = async f => { const r = await fetch(`data/${f}.json`, { cache: 'no-c
 let failed = 0;
 async function refresh() {
   const h = load('home').then(x => { home = { ...home, ...x }; hero(); pass(); stores(); quests(); videos(); rest(); });
-  const d = load('deals').then(x => { if (x.at === shop.at) return; shop = { ...shop, ...x }; stores(); modes(); deals(); });
+  const d = load('deals').then(x => { if (x.at === shop.at) return; const first = !shop.at; shop = { ...shop, ...x }; book = null; stores(); modes(); deals(); if (first) route(); });
   for (const r of await Promise.allSettled([h, d])) if (r.status === 'rejected') { console.error(r.reason); failed++; }
   if (!shop.at) $('dealsText').textContent = 'The prices did not load. Check your internet, then reload the page.';
   if (!home.at) $('heroTitle').textContent = 'The list did not load. Reload the page.';
@@ -270,10 +331,11 @@ $('bagReset').addEventListener('click', () => { if (!confirm('Clear your level a
 for (const a of document.querySelectorAll('[data-go]')) a.addEventListener('click', () => quest(a.dataset.go));
 // The Subscribe link opens the YouTube app. On a phone it opens in place, so no empty browser tab is left behind.
 addEventListener('click', e => { const a = e.target.closest?.('a[href*="oia.bio"]'); if (a) a.target = matchMedia('(pointer:coarse)').matches ? '_self' : '_blank'; }, true);
-$('share').addEventListener('click', async e => {
-  const b = e.currentTarget, link = location.origin + location.pathname, d = { title: document.title, text: 'Every free game and the best game deals, updated every hour:', url: link };
-  try { if (navigator.share) await navigator.share(d); else { await navigator.clipboard.writeText(link); b.textContent = 'Link copied'; setTimeout(() => b.textContent = 'Send to a friend', 2000); } } catch { /* they closed the share window */ }
-});
+async function send(b, text, url) {
+  const was = b.textContent; if (was === 'Link copied') return;
+  try { if (navigator.share) await navigator.share({ title: document.title, text, url }); else { await navigator.clipboard.writeText(url); b.textContent = 'Link copied'; setTimeout(() => b.textContent = was, 2000); } } catch { /* they closed the share window */ }
+}
+$('share').addEventListener('click', e => send(e.currentTarget, 'Every free game and the best game deals, updated every hour:', location.origin + location.pathname));
 player(); modes(); stores(); quests(); refresh();
 setInterval(tick, 1000);
 setInterval(() => { if (!document.hidden) refresh(); }, 15 * 60e3);
