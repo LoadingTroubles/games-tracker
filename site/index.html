@@ -30,12 +30,13 @@
   <symbol id="fwd" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4"/></symbol>
   <symbol id="stop" viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/></symbol>
   <symbol id="play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor"/></symbol>
+  <symbol id="cal" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10.500h16M8.500 3v4.500M15.500 3v4.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="tag" viewBox="0 0 24 24"><path d="M3 12V3h9l9 9-9 9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/></symbol>
 </svg>
 
 <header class="bar" id="top">
   <a class="brand" href="#top"><img src="img/logo.webp" alt="" width="46" height="46"><span><b>Free Games & Deals</b><small>by Loading Troubles</small></span></a>
-  <nav aria-label="Sections"><a href="#free">Free now</a><a href="#deals">Deals</a><a href="#channel">Videos</a><a href="#help">How it works</a></nav>
+  <nav aria-label="Sections"><a href="#free">Free now</a><a href="#deals">Deals</a><a href="#upcoming">Upcoming</a><a href="#channel">Videos</a><a href="#help">How it works</a></nav>
   <a class="soc yt" href="https://loading.oia.bio/troubles" target="_blank" rel="noopener"><svg><use href="#yt"/></svg><span>Subscribe</span></a>
   <a class="soc ig" href="https://www.instagram.com/loading_troubles/" target="_blank" rel="noopener"><svg><use href="#ig"/></svg><span>Follow</span></a>
 </header>
@@ -86,6 +87,19 @@
     <button class="btn line" id="moreDeals" hidden>Show more deals</button>
   </section>
 
+  <section class="launch" id="upcoming" aria-labelledby="launchTitle" hidden>
+    <div class="wrap">
+      <div class="head"><div><h2 id="launchTitle">Upcoming games</h2><p>Launch dates, prices and a countdown for the games everyone is waiting for. Dates are in India time. Tap a game to see it.</p></div></div>
+      <div class="scene" id="scene"></div>
+      <div class="belt" id="launchBelt">
+        <div class="shelf" id="shelf"></div>
+        <button class="end" type="button" aria-label="Show earlier games" hidden><svg><use href="#back"/></svg></button>
+        <button class="end right" type="button" aria-label="Show later games" hidden><svg><use href="#fwd"/></svg></button>
+        <input class="slider" type="range" min="0" max="1000" value="0" aria-label="Move along the games" hidden>
+      </div>
+    </div>
+  </section>
+
   <section class="channel" id="channel" aria-labelledby="chTitle">
     <div class="wrap">
       <div class="call">
@@ -109,6 +123,7 @@
       <dl>
         <div><dt>Always up to date</dt><dd>This page updates by itself. Free games are checked every hour and store prices every 6 hours.</dd></div>
         <div><dt>Compare price of games</dt><dd>Tap any deal to see that game's price on Steam, Xbox, PlayStation and Epic, on sale or not, with a button for each store.</dd></div>
+        <div><dt>Upcoming games</dt><dd>Launch dates come from Steam, Xbox and PlayStation and are checked every 6 hours. When a game is delayed, its date changes here too.</dd></div>
         <div><dt>Claim on the official store</dt><dd>Every button opens the real store page. A game marked "Yours to keep" stays in your library for good.</dd></div>
         <div><dt>Loot tiers</dt><dd class="tiers"><span><b class="t4">Legendary</b> 90% off or more</span><span><b class="t3">Mythic</b> 75% or more</span><span><b class="t2">Rare</b> 50% or more</span><span><b class="t1">Common</b> under 50%</span></dd></div>
         <div><dt>Is the price exact?</dt><dd>It was exact when we checked. Stores can change a price any time, so look once more before you pay. Epic discounts are US prices.</dd></div>
@@ -134,6 +149,7 @@
 <nav class="dock" aria-label="Quick links">
   <a href="#free"><svg><use href="#gift"/></svg>Free</a>
   <a href="#deals"><svg><use href="#tag"/></svg>Deals</a>
+  <a href="#upcoming"><svg><use href="#cal"/></svg>Upcoming</a>
   <a class="yt" href="https://loading.oia.bio/troubles" target="_blank" rel="noopener"><svg><use href="#yt"/></svg>Subscribe</a>
   <a class="ig" href="https://www.instagram.com/loading_troubles/" target="_blank" rel="noopener"><svg><use href="#ig"/></svg>Follow</a>
 </nav>

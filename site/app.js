@@ -99,8 +99,8 @@ function hero() {
   cur = first ? 0 : Math.max(0, reel.findIndex(f => f.key === key)); go(cur); tick();
 }
 function tick() {
-  for (const c of slides.querySelectorAll('[data-to]')) {
-    const s = Math.floor((c.dataset.to - Date.now()) / 1000); if (s < 0) { hero(); pass(); return; }
+  for (const c of document.querySelectorAll('.clock[data-to]')) {
+    const s = Math.floor((c.dataset.to - Date.now()) / 1000); if (s < 0) { if (c.closest('#scene')) { launches(); continue; } hero(); pass(); return; }
     const v = { days: s / 86400, hours: s / 3600 % 24, min: s / 60 % 60, sec: s % 60 };
     for (const b of c.querySelectorAll('[data-u]')) { const t = String(Math.floor(v[b.dataset.u])).padStart(b.dataset.u === 'days' ? 1 : 2, '0'); if (b.textContent !== t) b.textContent = t; }
   }
@@ -117,20 +117,24 @@ show.addEventListener('pointerover', e => { if (e.pointerType === 'mouse') hold(
 show.addEventListener('focusin', e => hold({ key: e.target.matches(':focus-visible') })); show.addEventListener('focusout', () => hold({ key: false }));
 show.addEventListener('keydown', e => { if (e.target === slider) return; const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d && reel.length) { e.preventDefault(); go(cur + d, d); } });
 // The row of boxes: an arrow at each end and a slider under it. They only show when there are more boxes than fit.
-const belt = $('belt'), slider = $('slider'), ends = { left: $('left'), right: $('right') }; let pulled = false, wake;
-function measure() {
-  const room = rail.scrollWidth - rail.clientWidth, more = room > 4, x = rail.scrollLeft; belt.classList.toggle('more', more); slider.hidden = !more;
-  ends.left.hidden = !more || x < 4; ends.right.hidden = !more || x > room - 4; if (!more) return;
-  slider.style.setProperty('--w', Math.max(56, slider.clientWidth * rail.clientWidth / rail.scrollWidth) + 'px'); if (!pulled) slider.value = x / room * 1000;
+function strip(belt, rail, busy = () => {}) {
+  const slider = belt.querySelector('.slider'), [left, right] = belt.querySelectorAll('.end'); let pulled = false;
+  const measure = () => {
+    const room = rail.scrollWidth - rail.clientWidth, more = room > 4, x = rail.scrollLeft; belt.classList.toggle('more', more); slider.hidden = !more;
+    left.hidden = !more || x < 4; right.hidden = !more || x > room - 4; if (!more) return;
+    slider.style.setProperty('--w', Math.max(56, slider.clientWidth * rail.clientWidth / rail.scrollWidth) + 'px'); if (!pulled) slider.value = x / room * 1000;
+  };
+  const shift = d => { busy(); rail.scrollBy({ left: d * Math.max(200, rail.clientWidth * 0.8), behavior: 'smooth' }); };
+  left.addEventListener('click', () => shift(-1)); right.addEventListener('click', () => shift(1));
+  slider.addEventListener('input', () => { pulled = true; busy(); rail.scrollTo({ left: slider.value / 1000 * (rail.scrollWidth - rail.clientWidth), behavior: 'instant' }); });
+  slider.addEventListener('change', () => { pulled = false; measure(); });
+  rail.addEventListener('scroll', measure, { passive: true }); rail.addEventListener('touchmove', busy, { passive: true }); rail.addEventListener('wheel', e => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) busy(); }, { passive: true });
+  new ResizeObserver(measure).observe(rail); return measure;
 }
+const belt = $('belt'), slider = $('slider'); let wake;
 /** While you move the row yourself the slideshow waits, and goes on 5 seconds after you let go. */
 const busy = () => { hold({ busy: true }); clearTimeout(wake); wake = setTimeout(() => hold({ busy: false }), 5000); };
-const shift = d => { busy(); rail.scrollBy({ left: d * Math.max(200, rail.clientWidth * 0.8), behavior: 'smooth' }); };
-ends.left.addEventListener('click', () => shift(-1)); ends.right.addEventListener('click', () => shift(1));
-slider.addEventListener('input', () => { pulled = true; busy(); rail.scrollTo({ left: slider.value / 1000 * (rail.scrollWidth - rail.clientWidth), behavior: 'instant' }); });
-slider.addEventListener('change', () => { pulled = false; measure(); });
-rail.addEventListener('scroll', measure, { passive: true }); rail.addEventListener('touchmove', busy, { passive: true }); rail.addEventListener('wheel', e => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) busy(); }, { passive: true });
-new ResizeObserver(measure).observe(rail);
+const measure = strip(belt, rail, busy);
 let touch; show.addEventListener('touchstart', e => { touch = e.target.closest('.belt') ? null : e.touches[0]; }, { passive: true });
 show.addEventListener('touchend', e => { if (!touch) return; const t = e.changedTouches[0], x = t.clientX - touch.clientX, y = t.clientY - touch.clientY; if (Math.abs(x) > 45 && Math.abs(x) > Math.abs(y) * 1.4) go(cur + (x < 0 ? 1 : -1), x < 0 ? 1 : -1); }, { passive: true });
 new IntersectionObserver(([e]) => hold({ away: !e.isIntersecting }), { threshold: 0.3 }).observe(show);
@@ -186,11 +190,11 @@ function dealCard(d) {
 /** With a mouse the card or box under it leans, and its layers come apart. On touch screens it dips when pressed (style.css). */
 let leaning; const calmly = matchMedia('(prefers-reduced-motion:reduce)');
 function lean(e) {
-  const c = e.type === 'pointermove' && e.pointerType === 'mouse' && !calmly.matches ? e.target.closest('.deal,.rail button,.stores button') : null;
+  const c = e.type === 'pointermove' && e.pointerType === 'mouse' && !calmly.matches ? e.target.closest('.deal,.rail button,.stores button,.shelf button') : null;
   if (c !== leaning) { leaning?.classList.remove('up'); leaning = c; c?.classList.add('up'); } if (!c) return;
   const r = c.getBoundingClientRect(); c.style.setProperty('--x', ((e.clientX - r.left) / r.width).toFixed(3)); c.style.setProperty('--y', ((e.clientY - r.top) / r.height).toFixed(3));
 }
-for (const k of ['grid', 'rail', 'stores']) { $(k).addEventListener('pointermove', lean, { passive: true }); $(k).addEventListener('pointerleave', lean); }
+for (const k of ['grid', 'rail', 'stores', 'shelf']) { $(k).addEventListener('pointermove', lean, { passive: true }); $(k).addEventListener('pointerleave', lean); }
 function deals() {
   const list = pickDeals(), q = view.q.trim();
   const n = Math.ceil(view.n / columns()) * columns();                   // whole rows only, so the last row never has a hole
@@ -294,6 +298,61 @@ for (const t of ['touchend', 'touchcancel']) box.addEventListener(t, e => {
 $('gameShare').addEventListener('click', e => send(e.currentTarget, $('gameTitle').textContent + ': the price in every store', location.href));
 for (const t of ['pointerover', 'touchstart', 'focusin']) $('grid').addEventListener(t, getBook, { once: true, passive: true });
 
+/* ---------------------------------------------------------------- upcoming games */
+
+/* A row of covers in the order they come out, and above it the one you picked. The list is in data/home.json; a game leaves it by itself a few days after its launch. */
+const scene = $('scene'), shelf = $('shelf'), gauge = strip($('launchBelt'), shelf); let picked = '', hung = '', shownAs = '', glide = -1e4;
+const QUARTER = ['Jan to Mar', 'Apr to Jun', 'Jul to Sep', 'Oct to Dec'];
+const inYear = t => say(t, { year: 'numeric' }), nowYear = () => inYear(Date.now());
+const passed = g => g.when === 'day' && g.at <= Date.now();
+/** "15 Jan", "May 2027", "Jan to Mar 2027" or "2027": never more exact than the store is. */
+const launchDay = g => g.when === 'day' ? day(g.at) + (inYear(g.at) === nowYear() ? '' : ' ' + inYear(g.at)) : g.when === 'month' ? say(g.at, { month: 'short', year: 'numeric' }) : g.when === 'quarter' ? QUARTER[Math.floor((+say(g.at, { month: 'numeric' }) - 1) / 3)] + ' ' + inYear(g.at) : inYear(g.at);
+/** Counted in calendar days in India, so two games of the same day say the same. */
+const wait = g => { if (passed(g)) return g.done || Date.now() - g.at > DAY ? 'Out now' : 'Out today'; if (g.when !== 'day') return 'Day not set yet'; const d = Math.floor((g.at + 5.5 * HOUR) / DAY) - Math.floor((Date.now() + 5.5 * HOUR) / DAY); return d < 1 ? 'today' : d < 2 ? 'tomorrow' : 'in ' + many(d, 'day'); };
+const group = g => g.done ? 'Just out' : g.when === 'day' ? say(g.at, { month: 'long' }) + (inYear(g.at) === nowYear() ? '' : ' ' + inYear(g.at)) : 'Later';
+/** Opens first: the game he put first in my-page.txt, or else the most wanted one of the next two weeks. */
+const lead = l => l.find(g => g.first && !passed(g)) || [14, 45, 400].map(d => l.filter(g => g.when === 'day' && !passed(g) && g.at - Date.now() < d * DAY).sort((a, b) => a.rank - b.rank)[0]).find(Boolean) || l[0];
+const worth = o => o.price === 0 ? 'Free to play' : o.price ? inr(o.price) : 'No price yet';
+/** Google Calendar's own "new event" page, filled in. Nothing is saved until the visitor presses Save there. */
+const remind = g => 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(g.t + ' comes out') + '&dates=' + [g.at, g.at + HOUR].map(t => new Date(t).toISOString().replace(/[-:]|\.\d+/g, '')).join('/') + '&details=' + encodeURIComponent((g.on[0]?.link || '') + '\n' + location.origin + location.pathname);
+function outList(g) {
+  const early = (g.out || []).filter(o => o.early).map(o => o.s), done = (g.out || []).filter(o => !o.early).map(o => o.s), and = a => a.join(' and ');
+  return [done.length ? `Already out on ${and(done)}.` : '', early.length ? `In early access on ${and(early)}.` : '', g.note ? g.note.replace(/\.?$/, '.') : ''].filter(Boolean).join(' ');
+}
+function stageGame(g) {
+  const sign = JSON.stringify([g, passed(g)]); if (sign === shownAs) return; shownAs = sign;
+  const more = outList(g), art = g.hero || g.img || g.poster;
+  scene.replaceChildren(
+    el('div', { class: 'back', 'aria-hidden': 'true' }, img(g.img || art)), el('div', { class: 'art2', 'aria-hidden': 'true' }, img(art, web(g.img))),
+    el('div', { class: 'glass' },
+      el('p', { class: 'when' }, el('b', {}, launchDay(g)), passed(g) ? wait(g) : g.when === 'day' ? moment(g.at).split(', ')[1] : 'Day not set yet', g.when === 'day' && !passed(g) ? el('a', { class: 'remind', href: remind(g), 'aria-label': `Add ${g.t} to my calendar`, ...out }, icon('cal'), 'Remind me') : null),
+      el('h3', { class: g.t.length > 22 && 'long' }, g.t),
+      more ? el('p', { class: 'more2' }, more) : null,
+      g.when === 'day' && !passed(g) ? el('div', { class: 'clock', role: 'timer', 'data-to': g.at, 'aria-label': 'Comes out ' + moment(g.at) }, ['days', 'hours', 'min', 'sec'].map(u => el('div', {}, el('b', { 'data-u': u }, '0'), el('small', {}, u)))) : null,
+      el('div', { class: 'shops' }, g.on.filter(o => web(o.link)).map(o => el('a', { class: STORES.includes(o.s) && o.s, href: o.link, ...out, 'aria-label': `${g.t} on ${o.s}` }, el('b', {}, o.s), el('span', {}, STORES.includes(o.s) ? worth(o) : 'Open'), o.at ? el('small', {}, 'from ' + day(o.at)) : null)))));
+  tick();
+}
+function choose(k, e) {
+  picked = k; const g = home.soon.find(x => x.k === k); for (const b of shelf.querySelectorAll('button')) b.setAttribute('aria-pressed', (b.dataset.k === k) + ''); if (g) stageGame(g);
+  const b = shelf.querySelector('[aria-pressed=true]'), l = b && b.getBoundingClientRect().left - shelf.getBoundingClientRect().left;      // its cover in the row, too
+  if (b && (l < 0 || l + b.offsetWidth > shelf.clientWidth - 40 || performance.now() - glide < 1200)) glide = performance.now(), shelf.scrollTo({ left: shelf.scrollLeft + l - (shelf.clientWidth - b.offsetWidth) / 2, behavior: e && !calmly.matches ? 'smooth' : 'instant' });
+  const top = scene.getBoundingClientRect().top; if (e && top < 60) scene.scrollIntoView({ behavior: calmly.matches ? 'auto' : 'smooth', block: 'start' });      // the picture above is off the screen: bring it back
+}
+function hang(g) {
+  return el('button', { type: 'button', 'data-k': g.k, 'aria-pressed': 'false', 'aria-label': `${g.t}, ${launchDay(g)}`, onclick: e => choose(g.k, e) },
+    el('span', { class: 'slab' }, el('span', { class: 'pic' }, img(g.poster || g.img, web(g.img)), el('em', {}, g.t)), el('i', {}, launchDay(g))), el('b', {}, g.t), el('small', {}, wait(g)));
+}
+function launches() {
+  const now = Date.now(), list = (home.soon || []).filter(g => g.when !== 'day' ? g.at > now : g.done ? now - g.at < 3 * DAY : g.at > now - DAY).sort((a, b) => !!b.done - !!a.done);      // the page may be open for days
+  $('upcoming').hidden = !list.length; for (const a of document.querySelectorAll('a[href="#upcoming"]')) a.hidden = !list.length; if (!list.length) return;
+  const sign = JSON.stringify(list.map(g => [g, wait(g)])), fresh = sign !== hung, stay = list.find(g => g.k === picked);
+  if (fresh) {
+    hung = sign; const months = new Map(); for (const g of list) months.set(group(g), [...(months.get(group(g)) || []), g]);
+    const x = shelf.scrollLeft; shelf.replaceChildren(...[...months].map(([m, l]) => el('div', { class: 'month' }, el('h3', {}, m, el('small', {}, many(l.length, 'game'))), el('div', {}, l.map(hang))))); shelf.scrollLeft = x; gauge();
+  }
+  if (fresh || !stay) choose(stay ? picked : lead(list).k); else stageGame(stay);      // the game on show stays, also when its countdown ends; and the row stays where the visitor left it
+}
+
 /* ---------------------------------------------------------------- the channel */
 
 function links() {
@@ -318,7 +377,7 @@ function rest() {
 const load = async f => { const r = await fetch(`data/${f}.json`, { cache: 'no-cache' }); if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); };
 let failed = 0;
 async function refresh() {
-  const h = load('home').then(x => { home = { ...home, ...x }; hero(); pass(); stores(); links(); videos(); rest(); });
+  const h = load('home').then(x => { home = { ...home, ...x }; hero(); pass(); stores(); launches(); links(); videos(); rest(); });
   const d = load('deals').then(x => { if (x.at === shop.at) return; const first = !shop.at; shop = { ...shop, ...x }; book = null; stores(); modes(); deals(); if (first) route(); });
   for (const r of await Promise.allSettled([h, d])) if (r.status === 'rejected') { console.error(r.reason); failed++; }
   if (!shop.at) $('dealsText').textContent = 'The prices did not load. Check your internet, then reload the page.';
