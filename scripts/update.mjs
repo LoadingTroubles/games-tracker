@@ -68,14 +68,15 @@ export const words = t => String(t).replace(/[™®©]/g, ' ').replace(/\([^)]*\
 
 /* ------------------------------------------------------------------ Steam */
 
-async function steamInfo(ids) {
+async function steamInfo(ids, more = {}) {
   const out = {}, chunks = [];
   for (let i = 0; i < ids.length; i += 50) chunks.push(ids.slice(i, i + 50));
-  const res = await getAll(chunks.map(c => 'https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=' + encodeURIComponent(JSON.stringify({ ids: c.map(id => ({ appid: id })), context: { language: 'english', country_code: 'IN' }, data_request: { include_reviews: true, include_assets: true } }))));
+  const res = await getAll(chunks.map(c => 'https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=' + encodeURIComponent(JSON.stringify({ ids: c.map(id => ({ appid: id })), context: { language: 'english', country_code: 'IN' }, data_request: { include_reviews: true, include_assets: true, ...more } }))));
   for (const t of res) for (const i of (json(t)?.response?.store_items || [])) {
-    const b = i.best_purchase_option, d = b?.active_discounts?.[0], v = i.reviews?.summary_filtered, a = i.assets || {};
+    const b = i.best_purchase_option, d = b?.active_discounts?.[0], v = i.reviews?.summary_filtered, a = i.assets || {}, r = i.release;
     const pic = f => f && a.asset_url_format ? 'https://shared.fastly.steamstatic.com/store_item_assets/' + a.asset_url_format.replace('${FILENAME}', f) : '';
-    out[i.appid] = { type: i.type, soon: !!i.is_coming_soon, free: !!i.is_free, now: +b?.final_price_in_cents / 100, was: +(b?.original_price_in_cents || b?.final_price_in_cents) / 100, ends: (d?.discount_end_date || b?.free_to_keep_ends || 0) * 1000, reviews: v?.review_count || 0, rating: v?.percent_positive || 0, img: pic(a.header), hero: pic(a.library_hero), poster: pic(a.library_capsule_2x || a.library_capsule || a.main_capsule_2x || a.main_capsule), parent: i.related_items?.parent_appid || 0 };
+    out[i.appid] = { type: i.type, soon: !!i.is_coming_soon, free: !!i.is_free, now: +b?.final_price_in_cents / 100, was: +(b?.original_price_in_cents || b?.final_price_in_cents) / 100, ends: (d?.discount_end_date || b?.free_to_keep_ends || 0) * 1000, reviews: v?.review_count || 0, rating: v?.percent_positive || 0, img: pic(a.header), hero: pic(a.library_hero), poster: pic(a.library_capsule_2x || a.library_capsule || a.main_capsule_2x || a.main_capsule), parent: i.related_items?.parent_appid || 0,
+      ...(r ? { name: i.name, date: (r.steam_release_date || 0) * 1000, when: { date_full: 'day', date_month: 'month', date_quarter: 'quarter', date_year: 'year' }[r.coming_soon_display] || '', early: !!r.is_early_access, adult: (i.content_descriptorids || []).some(x => x === 3 || x === 4) } : {}) };
   }
   return out;
 }
@@ -140,20 +141,26 @@ async function xbox(now) {
 
 /* ------------------------------------------------------------------ PlayStation */
 
-async function playstation() {
-  // Sony's own "All deals" list. The second id is the older one, kept as a spare.
+/** One of Sony's own store lists, 100 games a page. The second id is the older one, kept as a spare. */
+async function psList(id, offsets) {
   const hashes = ['88c0b9a1273c6d320c51cd73e390924e21ae28bf09f01cde8b84b1034b16cd03', '4ce7d410a4db2c8b635a48c1dcec375906ff63b19dadd87e073f8fd0c0481d35'];
-  const req = (hash, offset) => ['https://web.np.playstation.com/api/graphql/v1/op?operationName=categoryGridRetrieve&variables=' + encodeURIComponent(JSON.stringify({ id: '3f772501-f6f8-49b7-abac-874a88ca4897', pageArgs: { size: 100, offset }, sortBy: null, filterBy: [], facetOptions: [] })) + '&extensions=' + encodeURIComponent(JSON.stringify({ persistedQuery: { version: 1, sha256Hash: hash } })), { 'content-type': 'application/json', 'x-psn-store-locale-override': 'en-IN' }];
+  const req = (hash, offset) => ['https://web.np.playstation.com/api/graphql/v1/op?operationName=categoryGridRetrieve&variables=' + encodeURIComponent(JSON.stringify({ id, pageArgs: { size: 100, offset }, sortBy: null, filterBy: [], facetOptions: [] })) + '&extensions=' + encodeURIComponent(JSON.stringify({ persistedQuery: { version: 1, sha256Hash: hash } })), { 'content-type': 'application/json', 'x-psn-store-locale-override': 'en-IN' }];
   let pages = [];
-  for (const h of hashes) if (!pages.length) pages = (await getAll([0, 100, 200].map(o => req(h, o)))).map(t => json(t)?.data?.categoryGridRetrieve).filter(g => g?.products);
+  for (const h of hashes) if (!pages.length) pages = (await getAll(offsets.map(o => req(h, o)))).map(t => json(t)?.data?.categoryGridRetrieve).filter(g => g?.products);
   if (!pages.length) throw new Error('PlayStation did not answer');
+  return pages;
+}
+const psArt = (p, roles) => roles.map(r => (p.media || []).find(m => m.role === r)).find(Boolean)?.url || '';
+
+async function playstation() {
+  const pages = await psList('3f772501-f6f8-49b7-abac-874a88ca4897', [0, 100, 200]);      // "All deals"
   const seen = new Set(), deals = [];
   for (const p of pages.flatMap(g => g.products)) {
     const pr = p.price || {}, was = money(pr.basePrice), now = money(pr.discountedPrice), off = Math.abs(parseInt(pr.discountText, 10)) || 0;
     if (!/^Rs/.test(pr.basePrice || '') || !now || !off || seen.has(p.id) || pr.isTiedToSubscription || p.storeDisplayClassification === 'ADD_ON_PACK') continue;
     seen.add(p.id);
-    const art = ['SIXTEEN_BY_NINE_BANNER', 'GAMEHUB_COVER_ART', 'FOUR_BY_THREE_BANNER', 'MASTER'].map(r => (p.media || []).find(m => m.role === r)).find(Boolean);
-    deals.push({ id: p.id, title: p.name, was, now, cur: 'INR', off, rating: 0, reviews: 0, ends: 0, link: 'https://store.playstation.com/en-in/product/' + p.id, img: art ? art.url + '?w=440' : '', rank: deals.length + 1, info: (p.platforms || []).join(', ') });
+    const art = psArt(p, ['SIXTEEN_BY_NINE_BANNER', 'GAMEHUB_COVER_ART', 'FOUR_BY_THREE_BANNER', 'MASTER']);
+    deals.push({ id: p.id, title: p.name, was, now, cur: 'INR', off, rating: 0, reviews: 0, ends: 0, link: 'https://store.playstation.com/en-in/product/' + p.id, img: art ? art + '?w=440' : '', rank: deals.length + 1, info: (p.platforms || []).join(', ') });
   }
   return { deals, total: pages[0].pageInfo?.totalCount || deals.length };
 }
@@ -312,12 +319,16 @@ function dateOf(s) {
   const y = new Date(Date.now()).getUTCFullYear(); return at(y) < Date.now() - 60 * DAY ? at(y + 1) : at(y);
 }
 export function myPage(text) {
-  const out = { posts: [], sales: {}, video: '' };
+  const out = { posts: [], sales: {}, video: '', soon: [] };
   for (const line of String(text).split(/\r?\n/)) {
-    const m = line.match(/^\s*(ANNOUNCE|SALE|VIDEO)\s*:\s*(.+?)\s*$/i); if (!m) continue;
+    const m = line.match(/^\s*(ANNOUNCE|SALE|VIDEO|UPCOMING)\s*:\s*(.+?)\s*$/i); if (!m) continue;
     const p = m[2].split('|').map(s => s.trim()), k = m[1].toUpperCase(), rest = p.slice(1), link = rest.map(safeUrl).find(Boolean) || '', end = rest.map(dateOf).find(Boolean) || 0;
     if (k === 'VIDEO') out.video = (p[0].match(/(?:v=|youtu\.be\/|shorts\/|live\/)([\w-]{11})/) || [])[1] || '';
     if (k === 'SALE' && STORES.includes(p[0]) && p[1]) out.sales[p[0]] = { name: p[1], end };
+    if (k === 'UPCOMING' && p[0]) {
+      const d = rest.find(dateOf), at = d ? dateOf(d) - (/[ap]m$/i.test(d) ? 0 : DAY - 6e4) : 0;      // a launch day without a time starts at midnight
+      out.soon.push({ t: p[0], at, link, hide: rest.some(x => /^(hide|off)$/i.test(x)), first: rest.some(x => /^first$/i.test(x)), note: rest.find(x => x && !/^[a-z]+:/i.test(x) && !/^(hide|off|first)$/i.test(x) && !dateOf(x)) || '' });
+    }
     if (k === 'ANNOUNCE' && p[0]) out.posts.push({ title: p[0], text: rest.find(x => x && !/^[a-z]+:/i.test(x) && !dateOf(x)) || '', link, end });
   }
   return out;
@@ -326,11 +337,11 @@ export function myPage(text) {
 
 const pool = async (list, n, f) => { let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < list.length) await f(list[i++]); })); };
 const PS_SEARCH = '4df6284f982e57bec70f23c77e2c219dc792eb19af7fb3d3a81767aa3f1958aa', MS = 'https://displaycatalog.mp.microsoft.com/v7.0/';
+const xboxSearch = async q => { const h = await get('https://www.xbox.com/en-IN/search/results/games?q=' + encodeURIComponent(q)); try { return Object.values(xboxState(h).core2.products.productSummaries || {}).filter(p => p.productKind === 'Game'); } catch { return null; } };
 /** Each store's own search. null means it did not answer; an empty list means it has no such game. */
 const FIND = {
   Steam: async q => json(await get('https://store.steampowered.com/api/storesearch/?l=english&cc=IN&term=' + encodeURIComponent(q)))?.items?.filter(x => x.type === 'app').map(x => ({ id: x.id, t: x.name })),
-  Xbox: async q => { const h = await get('https://www.xbox.com/en-IN/search/results/games?q=' + encodeURIComponent(q)); let all; try { all = xboxState(h).core2.products.productSummaries; } catch { return null; }
-    return Object.values(all || {}).filter(p => p.productKind === 'Game').map(p => ({ id: p.productId, t: p.title, buy: (p.specificPrices?.purchaseable || []).some(a => a.eligibilityInfo.eligibility === 'None') })).sort((a, b) => b.buy - a.buy).map(({ buy, ...p }) => p); },
+  Xbox: async q => (await xboxSearch(q))?.map(p => ({ id: p.productId, t: p.title, buy: (p.specificPrices?.purchaseable || []).some(a => a.eligibilityInfo.eligibility === 'None') })).sort((a, b) => b.buy - a.buy).map(({ buy, ...p }) => p),
   PlayStation: async q => json(await get('https://web.np.playstation.com/api/graphql/v1/op?operationName=getSearchResults&variables=' + encodeURIComponent(JSON.stringify({ countryCode: 'IN', languageCode: 'en', nextCursor: '', pageOffset: 0, pageSize: 24, searchTerm: q })) + '&extensions=' + encodeURIComponent(JSON.stringify({ persistedQuery: { version: 1, sha256Hash: PS_SEARCH } })), { 'content-type': 'application/json', 'x-psn-store-locale-override': 'en-IN' }))?.data?.universalSearch?.results
     ?.filter(p => p.__typename === 'Product' && /GAME|EDITION/.test(p.storeDisplayClassification) && !/ADD_ON|DEMO|TRIAL|CURRENCY/.test(p.storeDisplayClassification)).map(p => {
       const pr = p.price || {}, was = /^Rs/.test(pr.basePrice || '') ? money(pr.basePrice) : 0, member = pr.isTiedToSubscription || (pr.serviceBranding || []).some(b => b !== 'NONE');      // a price for PS Plus members only is not everyone's price
@@ -382,6 +393,105 @@ async function everyStore(deals, now) {
   }
   write(FILE.games, { at: now, games: { ...Object.fromEntries(keep), ...games } });
   return list.filter(e => e.Steam && e.Xbox && e.PlayStation).length;
+}
+
+/* ------------------------------------------------------------------ games that are still to come */
+
+const RELEASE = { include_release: true }, PRE = /[\s(–-]*pre-?order\)?\s*$/i;
+const plain = t => words(String(t).replace(PRE, '').replace(/\bpremium plus\b/i, 'Premium'));      // "Danganronpa 2x2 (Pre-Order)", "EXODUS Digital Deluxe Edition"
+const standard = t => key(String(t).replace(PRE, '')) === key(plain(t));
+const extra = t => /\b(upgrade|bundle|trilogy|pack)\b/i.test(t);
+const dayOf = t => ist(t).slice(0, 10), yearEnd = t => /-12-31$/.test(dayOf(t)) || /-12-31T/.test(new Date(t).toISOString());      // stores write 31 December when they only know the year
+
+/** What each store says is coming. Each answers on its own; the last good answer of a store stays until it answers again. */
+const SOON = {
+  /** The 100 games Steam's players wish for most. */
+  async Steam() {
+    const t = must(await get('https://store.steampowered.com/search/results/?query&start=0&count=100&filter=popularwishlist&cc=IN&l=english&infinite=1&category1=998'), 'Steam');
+    const ids = uniq([...(json(t)?.results_html || '').matchAll(/data-ds-appid="(\d+)"/g)].map(m => +m[1])), info = await steamInfo(ids, RELEASE);
+    return ids.map((id, i) => ({ id, i, e: info[id] })).filter(({ e }) => e?.soon && e.name && !e.type && !e.adult).map(({ id, i, e }) => steamSoon(id, e, i + 1));
+  },
+  async Xbox() {
+    const html = await getAll(['MostPopular+desc', 'WishlistCountTotal+desc', 'ReleaseDate+asc'].map(o => 'https://www.xbox.com/en-IN/games/browse/DynamicChannel.GamesComingSoon?orderby=' + o)), out = new Map(); must(html[0], 'Xbox');
+    html.forEach((h, page) => {
+      let c; try { c = xboxState(h).core2; } catch (e) { if (!page) throw e; return; }
+      (Object.values(c.channels.channelData)[0]?.data?.products || []).forEach((x, i) => { const p = c.products.productSummaries[x.productId]; if (p?.productKind === 'Game' && !extra(p.title) && !out.has(p.productId)) out.set(p.productId, xboxSoon(p, page ? 999 : i + 1)); });
+    });
+    return [...out.values()];
+  },
+  /** Sony's pre-orders, best sellers first. The list has no dates, so they are read from each game's own page, and remembered. */
+  async PlayStation(old, now) {
+    const list = (await psList('3bf499d7-7acf-4931-97dd-2667494ee2c9', [0]))[0].products.filter(p => p.storeDisplayClassification !== 'ADD_ON_PACK' && !extra(p.name)), was = new Map(old.map(r => [r.id, r]));
+    const rows = list.map((p, i) => { const b = p.price?.basePrice || '', o = was.get(p.id) || {}; return { id: p.id, t: p.name, ed: p.storeDisplayClassification !== 'FULL_GAME' || undefined, at: o.at || 0, when: o.when || '', seen: o.seen || 0, price: /^Rs/.test(b) ? money(b) : p.price?.isFree ? 0 : undefined, link: 'https://store.playstation.com/en-in/product/' + p.id, img: psArt(p, ['SIXTEEN_BY_NINE_BANNER', 'GAMEHUB_COVER_ART', 'FOUR_BY_THREE_BANNER']), poster: psArt(p, ['PORTRAIT_BANNER', 'MASTER', 'EDITION_KEY_ART']), hero: psArt(p, ['BACKGROUND', 'GAMEHUB_COVER_ART']), on: (p.platforms || []).join(', '), rank: i + 1 }; });
+    await pool(rows.filter(r => standard(r.t)).slice(0, 24).filter(r => now - r.seen > 3 * DAY || r.when === 'day' && r.at < now + 2 * DAY), 4, async r => {
+      const h = await get(r.link); if (!h) return;
+      const said = (h.match(/releaseDate-value"[^>]*>([^<]+)</) || [])[1] || '', at = Date.parse((h.match(/"releaseDate":"(\d{4}-[^"]+)"/) || [])[1]) || 0;
+      Object.assign(r, { at, seen: now, when: !at ? '' : /^\d+\/\d+\/\d{4}$/.test(said) && !yearEnd(at) ? 'day' : /^\d{4}$/.test(said) || yearEnd(at) ? 'year' : 'month' });
+    });
+    return rows;
+  },
+};
+function steamSoon(id, e, rank) { return { id, t: e.name, at: e.when ? e.date : 0, when: e.when, price: e.free ? 0 : e.now > 0 ? e.now : undefined, link: `https://store.steampowered.com/app/${id}/`, img: e.img, poster: e.poster, hero: e.hero, on: 'PC', rank }; }
+function xboxSoon(p, rank) {
+  const at = Date.parse(p.releaseDate) || 0, s = (p.specificPrices?.purchaseable || []).find(a => a.eligibilityInfo?.eligibility === 'None'), im = p.images || {}, url = (x, w) => x?.url ? x.url + '?w=' + w + '&q=80' : '', on = p.availableOn || [];
+  return { id: p.productId, t: p.title, at, when: !at ? '' : yearEnd(at) ? 'year' : 'day', price: s?.listPrice > 0 && s.currency === 'INR' ? Math.round(s.listPrice) : undefined, link: `https://www.xbox.com/en-IN/games/store/${slug(p.title)}/${p.productId}`, img: url(im.superHeroArt, 480), poster: url(im.poster, 480), hero: url(im.superHeroArt, 1600), on: [on.includes('XboxSeriesX') && 'Series X|S', on.includes('XboxOne') && 'Xbox One', on.includes('PC') && 'PC'].filter(Boolean).join(', '), rank };
+}
+
+/** One list out of the three: a game once, its first day in India, and every store that has it. Nothing in here asks the internet. */
+export function upcoming(raw, mine, now) {
+  const games = new Map(), LIMIT = { Steam: 100, PlayStation: 16, Xbox: 25 }, sane = r => r.when && r.at > now - DAY && r.at < now + 3 * 365 * DAY;
+  for (const s of ['Steam', 'PlayStation', 'Xbox']) {
+    const best = new Map();                                      // the normal edition speaks for the game; a deluxe one only if there is no other
+    for (const r of raw[s]?.rows || []) { const k = key(plain(r.t)), h = best.get(k), x = { ...r, std: !r.ed && standard(r.t) }; if (!k) continue; best.set(k, { ...(!h || x.std && !h.std ? x : h), rank: Math.min(x.rank, h?.rank || 999) }); }
+    for (const [k, r] of best) { const g = games.get(k) || { k, t: plain(r.t), rank: 999, main: false, offers: [] }; g.rank = Math.min(g.rank, r.rank); g.main ||= r.rank <= LIMIT[s]; g.offers.push({ s, ...r }); games.set(k, g); }
+  }
+  for (const g of games.values()) for (const [s, r] of Object.entries(raw.seen?.[g.k] || {})) {      // stores that do not list it as coming: out there already, or coming but less known
+    if (!r?.link || g.offers.some(o => o.s === s)) continue;
+    if (r.out) (g.out ||= []).push({ s, early: r.early || undefined }); else if (sane(r)) g.offers.push({ s, std: true, ...r });
+    g.spare ||= r;
+  }
+  const list = [];
+  for (const g of games.values()) {
+    const own = g.offers.filter(o => o.std && sane(o)), some = own.length ? own : g.offers.filter(sane), exact = some.filter(o => o.when === 'day');
+    const o = exact.length ? exact.reduce((a, b) => b.at < a.at ? b : a) : ['month', 'quarter', 'year'].map(w => some.find(x => x.when === w)).find(Boolean); if (!o || !g.main) continue;
+    const art = f => safeUrl(g.offers.map(x => x[f]).find(Boolean) || g.spare?.[f]);
+    list.push({ k: g.k, t: g.t, at: o.at, when: o.when, rank: g.rank, poster: art('poster'), img: art('img'), hero: art('hero'), out: g.out,
+      on: g.offers.map(x => ({ s: x.s, link: x.link, price: x.std ? x.price : undefined, info: x.on || undefined, at: o.when === 'day' && x.std && x.when === 'day' && sane(x) && dayOf(x.at) !== dayOf(o.at) ? x.at : undefined })) });
+  }
+  const near = list.filter(g => g.when === 'day').sort((a, b) => a.rank - b.rank).slice(0, 36), later = list.filter(g => g.when !== 'day').sort((a, b) => a.rank - b.rank).slice(0, 12);
+  let all = [...(raw.out || []).filter(g => now - g.at < 3 * DAY && !near.some(x => x.k === g.k)), ...near, ...later];
+  for (const m of mine) {                                        // his own lines have the last word
+    const k = key(plain(m.t)), i = all.findIndex(g => g.k === k); let g = all[i] || list.find(x => x.k === k);
+    if (m.hide) { if (i >= 0) all.splice(i, 1); continue; }
+    if (!g && !(m.at > now - DAY)) continue;
+    const from = /steampowered/.test(m.link) ? 'Steam' : /xbox\.com/.test(m.link) ? 'Xbox' : /playstation\.com/.test(m.link) ? 'PlayStation' : 'Official page', link = m.link && { s: from, link: m.link };
+    g = { ...(g || { k, t: m.t, rank: 0, poster: '', img: '', hero: '', on: [] }), ...(m.at ? { at: m.at, when: 'day' } : {}), note: m.note || undefined, first: m.first || undefined };
+    if (link && !g.on.some(o => o.s === from)) g.on = [...g.on, link];
+    if (g.at > now - 3 * DAY) i >= 0 ? all[i] = g : all.push(g);
+  }
+  return all.sort((a, b) => (a.when !== 'day') - (b.when !== 'day') || a.at - b.at || a.rank - b.rank);
+}
+
+/** Asks the stores, and looks each game up where it is not announced: Forza Horizon 6 comes to PlayStation, and is out on Steam and Xbox. */
+async function askSoon(raw, now) {
+  const before = (raw.list || []).filter(g => g.when === 'day' && g.at <= now && now - g.at < 3 * DAY); let good = 0, last;
+  await Promise.all(Object.entries(SOON).map(async ([s, ask]) => { try { const rows = await ask(raw[s]?.rows || [], now); if (!rows.length) throw new Error(s + ' has no list of coming games'); raw[s] = { at: now, rows }; good++; } catch (e) { last = e; } }));
+  if (!good) throw last;
+  const old = raw.seen || {}, seen = raw.seen = {}, todo = [];
+  for (const g of upcoming(raw, [], now).filter(g => g.when === 'day')) { seen[g.k] = old[g.k] || { t: 0 }; if (now - seen[g.k].t > 3 * DAY) todo.push(g); }
+  const silent = { Steam: 0, Xbox: 0 };
+  await pool(todo.slice(0, LOOK), 4, async g => {
+    const e = { t: now }, has = s => g.on.some(o => o.s === s), same = t => key(plain(t)) === g.k && standard(t); let ok = true;
+    if (!has('Steam') && silent.Steam < 3) { const r = await FIND.Steam(g.t); if (r) { const m = r.find(x => same(x.t)); if (m) e.Steam = { id: m.id }; } else { silent.Steam++; ok = false; } }
+    if (!has('Xbox') && silent.Xbox < 3) { const r = await xboxSearch(g.t); if (r) { const m = r.filter(p => same(p.title) && Date.parse(p.releaseDate)).map(p => xboxSoon(p, 999))[0]; if (m) e.Xbox = { ...m, out: m.at <= now }; } else { silent.Xbox++; ok = false; } }
+    if (ok) seen[g.k] = e;
+  });
+  const info = await steamInfo(uniq([...Object.values(seen).map(e => e.Steam?.id), ...before.map(g => +(g.on.find(o => o.s === 'Steam')?.link.match(/app\/(\d+)/) || [])[1])].filter(Boolean)), RELEASE);
+  for (const e of Object.values(seen)) { const i = e.Steam && info[e.Steam.id]; if (!i) continue; if (i.type || i.adult) { delete e.Steam; continue; } e.Steam = { ...steamSoon(e.Steam.id, { ...i, name: i.name || '' }, 999), out: !i.soon, early: i.early }; }
+  // a launch day that has passed: it is out, unless Steam still says "coming soon"
+  const listed = new Set(upcoming({ ...raw, out: [] }, [], now).map(g => g.k));
+  raw.out = [...(raw.out || []).filter(g => now - g.at < 3 * DAY), ...before.filter(g => { const id = +(g.on.find(o => o.s === 'Steam')?.link.match(/app\/(\d+)/) || [])[1]; return !id || info[id] && !info[id].soon; }).map(g => ({ ...g, done: 1 }))].filter((g, i, a) => !listed.has(g.k) && a.findIndex(x => x.k === g.k) === i);
+  return upcoming(raw, [], now).length;
 }
 
 /* ------------------------------------------------------------------ choosing what to show */
@@ -438,6 +548,7 @@ export async function run(full) {
     guard('News', async () => { const n = await blogs(now); saveFree(n.free); const m = new Map([...log.news, ...n.news].map(x => [x.link, x])); log.news = [...m.values()].filter(x => now - x.date < 45 * DAY).sort((a, b) => b.date - a.date); return log.news.length || 1; }),
     guard('Videos', async () => { log.videos = await videos(log); return log.videos.length; }),
     ...(full ? [guard('Dollar', async () => { log.rate = await dollar(); return 1; }), store('Steam', steam), store('Xbox', xbox), store('PlayStation', playstation), store('Epic', epicDeals)] : []),
+    ...(full || !log.soon?.list?.length ? [guard('Upcoming', () => askSoon(log.soon ||= {}, now))] : []),
   ]);
 
   if (!Object.values(st).some(s => s.ok === now)) return false;          // nothing answered: change nothing
@@ -445,6 +556,7 @@ export async function run(full) {
   log.free = log.free.filter(f => !f.end || now - f.end < 120 * DAY);
   await slideArt(log.free.filter(f => !f.end || f.end > now)).catch(e => console.error('Slide pictures: ' + e.message));
   let mine = myPage(''); try { mine = myPage(fs.readFileSync(path.join(ROOT, FILE.mine), 'utf8')); } catch { /* no file, no announcements */ }
+  const soon = upcoming(log.soon || {}, mine.soon, now); if (log.soon) log.soon.list = soon;
   const of = s => deals.filter(d => d.store === s);
   const sales = STORES.map(s => { const m = mine.sales[s], on = m && (!m.end || m.end > now); return { store: s, name: on ? m.name : of(s).length >= 20 ? saleName(s, log.news, now) : '', end: (on && m.end) || saleEnd(of(s), now), rows: of(s).length, total: st[s]?.total || 0, at: st[s]?.ok || 0 }; });
   deals.sort((a, b) => STORES.indexOf(a.store) - STORES.indexOf(b.store) || a.rank - b.rank);
@@ -453,11 +565,11 @@ export async function run(full) {
   const out = deals.map(d => { const also = {}; for (const x of group[key(d.title)]) if (x.store !== d.store && (!also[x.store] || x.now < also[x.store].now)) also[x.store] = { store: x.store, now: x.now, cur: x.cur, link: x.link }; const a = Object.values(also); return { ...d, g: key(d.title), also: a.length ? a : undefined }; });
   const free = log.free.filter(f => f.event && f.eventNo || !f.end || f.end > now - 2 * DAY).map(f => f.type === 'keep' ? { ...f, g: key(f.title) } : f);
   write(FILE.deals, { at: now, rate: log.rate, top: pick.top, cheap: pick.cheap, deals: out });
-  write(FILE.home, { at: now, free, sales, videos: log.videos, wall: log.wall?.length ? log.wall.map(x => x.id) : WALL, video: mine.video, posts: mine.posts.filter(p => !p.end || p.end > now), news: log.news.filter(n => now - n.date < (/free play days/i.test(n.title) ? 5 : 30) * DAY).slice(0, 6) });
+  write(FILE.home, { at: now, free, sales, videos: log.videos, wall: log.wall?.length ? log.wall.map(x => x.id) : WALL, video: mine.video, soon, posts: mine.posts.filter(p => !p.end || p.end > now), news: log.news.filter(n => now - n.date < (/free play days/i.test(n.title) ? 5 : 30) * DAY).slice(0, 6) });
   if (full) await guard('Every store', () => everyStore(deals, now));      // last, so a slow store never holds back the page's own prices
   write(FILE.log, log);
   const bad = Object.entries(st).filter(([, s]) => s.note !== 'OK').map(([n, s]) => `${n}: ${s.note}`);
-  console.log(`${full ? 'Full' : 'Quick'} update: ${STORES.map(s => s + ' ' + of(s).length).join(', ')}, free ${free.length}, videos ${log.videos.length}, ${Math.round((Date.now() - now) / 100) / 10} s${bad.length ? '\nNot fresh: ' + bad.join('; ') : ''}`);
+  console.log(`${full ? 'Full' : 'Quick'} update: ${STORES.map(s => s + ' ' + of(s).length).join(', ')}, free ${free.length}, upcoming ${soon.length}, videos ${log.videos.length}, ${Math.round((Date.now() - now) / 100) / 10} s${bad.length ? '\nNot fresh: ' + bad.join('; ') : ''}`);
   return true;
 }
 
