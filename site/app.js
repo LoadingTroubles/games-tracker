@@ -94,7 +94,7 @@ function hero() {
   const tile = (i, pic, tag, name, soon, glow) => el('button', { type: 'button', class: soon && 'soon', title: name, 'aria-label': `Show ${name}, ${tag}`, onclick: () => go(i, i < cur ? -1 : 1) }, el('span', { class: 'slab' }, el('span', { class: 'back' }, glow), el('span', { class: 'pic' }, pic), el('span', { class: 'pane' }, el('small', {}, tag), el('b', {}, name)), el('em')));
   slides.replaceChildren(...(list.length ? list.map(slide) : [none]), host);
   arts.replaceChildren(...(list.length ? list : [0]).map(() => el('div', { class: 'art' })), el('div', { class: 'art den' }));
-  rail.replaceChildren(...list.map((f, i) => tile(i, f.type === 'plus' && (f.posters || []).length > 2 ? f.posters.slice(0, 3).map(u => img(u)) : img(f.img || f.hero || (f.posters || [])[0]), live(f) ? (f.type === 'dlc' ? 'Free add-on' : 'Free now') : 'From ' + day(f.start), nameOf(f), !live(f), img(f.img || f.hero || (f.posters || [])[0]))), ...(list.length ? [tile(list.length, el('img', { src: 'img/avatar.webp', alt: '' }), 'The channel', 'Loading Troubles')] : []));
+  rail.replaceChildren(...list.map((f, i) => tile(i, f.type === 'plus' && (f.posters || []).length > 2 ? f.posters.slice(0, 3).map(u => img(u)) : img(f.img || f.hero || (f.posters || [])[0]), live(f) ? (f.type === 'dlc' ? 'Free add-on' : 'Free now') : 'From ' + day(f.start), nameOf(f), !live(f), img(f.img || f.hero || (f.posters || [])[0]))), ...(list.length ? [tile(list.length, el('img', { src: 'img/logo.webp', alt: '' }), 'The channel', 'Loading Troubles')] : []));
   if (!list.length) reel = [{ key: '' }]; $('ctl').hidden = !list.length; belt.style.setProperty('--n', rail.children.length); measure();
   cur = first ? 0 : Math.max(0, reel.findIndex(f => f.key === key)); go(cur); tick();
 }
@@ -273,6 +273,24 @@ function shut() {
 }
 box.addEventListener('cancel', e => { e.preventDefault(); shut(); }); box.addEventListener('close', () => { if (!box.open) shut(); });
 box.addEventListener('click', e => { if (e.target === box) shut(); }); $('gameClose').addEventListener('click', shut);
+/** On phones the pop-up follows a finger that pulls it down, and closes when it is pulled far or fast enough. Inside the list this only starts from its top, so reading on still scrolls. */
+let pull = null, settle = null;
+box.addEventListener('touchstart', e => {
+  settle?.finish(); const t = e.touches[0];
+  pull = matchMedia('(max-width:720px)').matches && e.touches.length === 1 && (e.target === box || $('gameIn').scrollTop <= 0) ? { x: t.clientX, y: t.clientY, last: t.clientY, at: e.timeStamp, d: 0, v: 0, on: false } : null;
+}, { passive: true });
+box.addEventListener('touchmove', e => {
+  if (!pull) return; const t = e.touches[0], dx = t.clientX - pull.x, dy = t.clientY - pull.y;
+  if (!pull.on) { if (!dx && !dy) return; if (dy <= Math.abs(dx) || e.touches.length > 1 || !e.cancelable) { pull = null; return; } pull.on = true; pull.y = pull.last = t.clientY; }
+  e.preventDefault(); pull.v = .7 * (t.clientY - pull.last) / Math.max(1, e.timeStamp - pull.at) + .3 * pull.v; pull.last = t.clientY; pull.at = e.timeStamp; pull.d = Math.max(0, t.clientY - pull.y);
+  box.style.translate = '0 ' + pull.d + 'px'; box.style.setProperty('--pull', Math.min(1, pull.d / box.offsetHeight));
+}, { passive: false });
+for (const t of ['touchend', 'touchcancel']) box.addEventListener(t, e => {
+  const p = pull, was = shown; pull = null; if (!p?.on) return;
+  const tall = box.offsetHeight, fast = e.timeStamp - p.at < 90 && p.v > .5 && p.d > 20, away = t === 'touchend' && (fast || p.d > tall * .25);
+  box.style.setProperty('--pull', away ? 1 : 0); const move = settle = box.animate({ translate: ['0 ' + p.d + 'px', away ? '0 ' + (tall + 20) + 'px' : '0 0'] }, { duration: matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : away ? 190 : 260, easing: away ? 'cubic-bezier(.3,.5,.6,1)' : 'cubic-bezier(.16,.84,.28,1)', fill: 'forwards' });
+  move.finished.then(() => { if (away && shown === was) shut(); }, () => {}).finally(() => { if (settle === move) settle = null; move.cancel(); if (!pull?.on) { box.style.translate = ''; box.style.removeProperty('--pull'); } });
+});
 $('gameShare').addEventListener('click', e => send(e.currentTarget, $('gameTitle').textContent + ': the price in every store', location.href));
 for (const t of ['pointerover', 'touchstart', 'focusin']) $('grid').addEventListener(t, getBook, { once: true, passive: true });
 
