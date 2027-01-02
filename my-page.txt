@@ -1,5 +1,5 @@
 Your own words on the page. Change a line, press "Commit changes", and it shows after the next update (within an hour).
-A line only counts when it starts with ANNOUNCE:, SALE: or VIDEO: . To switch a line off, put a # in front of it.
+A line only counts when it starts with ANNOUNCE:, SALE:, VIDEO: or UPCOMING: . To switch a line off, put a # in front of it.
 
 
 1) ANNOUNCEMENTS: a message at the top of the page.
@@ -16,3 +16,12 @@ SALE: Epic | Epic Holiday Sale | 7 Jan 2027 9:30 PM
 3) YOUR MAIN VIDEO: the one that explains this page. Put its link here once it is up.
 
 # VIDEO: https://youtu.be/XXXXXXXXXXX
+
+
+4) UPCOMING GAMES: they fill themselves from Steam, Xbox and PlayStation. These lines are only for when you want something else.
+   Words you can use, in any order ->  a date | a link | first (opens this game first) | hide (leave it out) | a short note
+
+UPCOMING: ANANTA | first | Also coming to PS5, iPhone and Android
+
+# UPCOMING: Name of a game no store lists yet | 20 Mar 2027 | https://the-official-page.com
+# UPCOMING: Name of a game you do not want | hide
