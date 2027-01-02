@@ -23,7 +23,6 @@
 <svg width="0" height="0" aria-hidden="true" style="position:absolute">
   <symbol id="yt" viewBox="0 0 24 24"><path fill="currentColor" d="M23.5 6.5a3 3 0 0 0-2.1-2.1C19.5 3.9 12 3.9 12 3.9s-7.5 0-9.4.5A3 3 0 0 0 .5 6.5 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.5 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.5zM9.6 15.5v-7l6.3 3.5z"/></symbol>
   <symbol id="ig" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1"><rect x="2.6" y="2.6" width="18.8" height="18.8" rx="5.4"/><circle cx="12" cy="12" r="4.4"/></g><circle cx="17.5" cy="6.5" r="1.4" fill="currentColor"/></symbol>
-  <symbol id="save" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4.6L6 21z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="tick" viewBox="0 0 24 24"><path d="M4 12.5l5.2 5.2L20 6.5" fill="none" stroke="currentColor" stroke-width="3.2"/></symbol>
   <symbol id="find" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></g></symbol>
   <symbol id="gift" viewBox="0 0 24 24"><path d="M3 8h18v4H3zM5 12v8h14v-8M12 8v12M12 8C9 8 6.500 7 7 5s4-1 5 3c1-4 4.500-5 5-3s-2 3-5 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
@@ -37,9 +36,8 @@
 <header class="bar" id="top">
   <a class="brand" href="#top"><img src="img/icon.png" alt="" width="42" height="42"><span><b>Free Games & Deals</b><small>by Loading Troubles</small></span></a>
   <nav aria-label="Sections"><a href="#free">Free now</a><a href="#deals">Deals</a><a href="#channel">Videos</a><a href="#help">How it works</a></nav>
-  <button class="level" id="bagOpen" aria-haspopup="dialog"><span><b id="lvNo">Level 1</b><small id="lvName">Rookie</small></span><i><em id="lvBar"></em></i></button>
-  <a class="soc yt" data-go="yt" href="https://loading.oia.bio/troubles" target="_blank" rel="noopener"><svg><use href="#yt"/></svg><span>Subscribe</span></a>
-  <a class="soc ig" data-go="ig" href="https://www.instagram.com/loading_troubles/" target="_blank" rel="noopener"><svg><use href="#ig"/></svg><span>Follow</span></a>
+  <a class="soc yt" href="https://loading.oia.bio/troubles" target="_blank" rel="noopener"><svg><use href="#yt"/></svg><span>Subscribe</span></a>
+  <a class="soc ig" href="https://www.instagram.com/loading_troubles/" target="_blank" rel="noopener"><svg><use href="#ig"/></svg><span>Follow</span></a>
 </header>
 
 <main>
@@ -60,12 +58,12 @@
             <h2 class="big">Loading Troubles finds the loot</h2>
             <p class="games">Free games, GTA 6 and Valorant.<span class="more"> Subscribe once and the next free game finds you.</span></p>
             <div class="two">
-              <a class="soc yt" data-go="yt" href="https://loading.oia.bio/troubles" target="_blank" rel="noopener"><svg><use href="#yt"/></svg><span>Subscribe</span></a>
-              <a class="soc ig" data-go="ig" href="https://www.instagram.com/loading_troubles/" target="_blank" rel="noopener"><svg><use href="#ig"/></svg><span>Follow</span></a>
+              <a class="soc yt" href="https://loading.oia.bio/troubles" target="_blank" rel="noopener"><svg><use href="#yt"/></svg><span>Subscribe</span></a>
+              <a class="soc ig" href="https://www.instagram.com/loading_troubles/" target="_blank" rel="noopener"><svg><use href="#ig"/></svg><span>Follow</span></a>
             </div>
             <a class="fresh" id="fresh" target="_blank" rel="noopener" hidden></a>
           </div>
-          <div class="stage"><picture><source media="(prefers-reduced-motion: reduce)" srcset="img/skull-still.webp"><img class="skull" src="img/skull-idle.webp" alt="Trouble Skull, the channel mascot, playing with a controller" width="420" height="420"></picture></div>
+          <div class="stage"><div class="skull" role="img" aria-label="Trouble Skull, the channel mascot, playing with a controller"><img class="torso" src="img/skull-body.webp" alt=""><span class="face"><img src="img/skull-head.webp" alt=""><img class="eyes" src="img/skull-eyes.webp" alt=""></span></div></div>
         </div>
       </div>
       <div class="belt" id="belt">
@@ -92,7 +90,7 @@
     <div class="wrap">
       <div class="call">
         <h2 id="chTitle">Free games go live without warning. The channel catches them.</h2>
-        <div class="quests" id="quests"></div>
+        <div class="links" id="links"></div>
       </div>
       <div class="vids" id="vids"></div>
     </div>
@@ -100,8 +98,7 @@
 
   <section class="pass" id="passBox" hidden>
     <div class="wrap">
-      <div class="head"><div><h2 id="passName"></h2><p id="passText"></p></div><div class="haul"><b id="haulSum"></b><small id="haulText"></small></div></div>
-      <div class="track"><em id="trackBar"></em></div>
+      <div class="head"><div><h2 id="passName"></h2><p id="passText"></p></div></div>
       <div class="tiles" id="tiles"></div>
     </div>
   </section>
@@ -114,7 +111,6 @@
         <div><dt>Compare one game</dt><dd>Tap any deal to see that game's price on Steam, Xbox, PlayStation and Epic, on sale or not, with a button for each store.</dd></div>
         <div><dt>Claim on the official store</dt><dd>Every button opens the real store page. A game marked "Yours to keep" stays in your library for good.</dd></div>
         <div><dt>Loot tiers</dt><dd class="tiers"><span><b class="t4">Legendary</b> 90% off or more</span><span><b class="t3">Mythic</b> 75% or more</span><span><b class="t2">Rare</b> 50% or more</span><span><b class="t1">Common</b> under 50%</span></dd></div>
-        <div><dt>XP and levels</dt><dd>Mark a free game as claimed and its price becomes your XP. It is just for fun, and it is saved only on this device.</dd></div>
         <div><dt>Is the price exact?</dt><dd>It was exact when we checked. Stores can change a price any time, so look once more before you pay. Epic discounts are US prices.</dd></div>
       </dl>
     </div>
@@ -127,8 +123,8 @@
     <img src="img/avatar.webp" alt="Loading Troubles" width="96" height="96" loading="lazy">
     <div><b>Loading Troubles</b><p>Made this page so you never miss a free game again. Send it to one friend who still pays full price.</p></div>
     <div class="two">
-      <a class="soc yt" data-go="yt" href="https://loading.oia.bio/troubles" target="_blank" rel="noopener"><svg><use href="#yt"/></svg><span>Subscribe on YouTube</span></a>
-      <a class="soc ig" data-go="ig" href="https://www.instagram.com/loading_troubles/" target="_blank" rel="noopener"><svg><use href="#ig"/></svg><span>Follow on Instagram</span></a>
+      <a class="soc yt" href="https://loading.oia.bio/troubles" target="_blank" rel="noopener"><svg><use href="#yt"/></svg><span>Subscribe on YouTube</span></a>
+      <a class="soc ig" href="https://www.instagram.com/loading_troubles/" target="_blank" rel="noopener"><svg><use href="#ig"/></svg><span>Follow on Instagram</span></a>
       <button class="btn line" id="share">Send to a friend</button>
     </div>
     <p class="fine"><span id="updated"></span> Prices come from the stores' own pages, and Epic discounts from CheapShark. Not connected with Valve, Epic Games, Microsoft or Sony. Game pictures belong to their publishers.</p>
@@ -138,23 +134,16 @@
 <nav class="dock" aria-label="Quick links">
   <a href="#free"><svg><use href="#gift"/></svg>Free</a>
   <a href="#deals"><svg><use href="#tag"/></svg>Deals</a>
-  <a class="yt" data-go="yt" href="https://loading.oia.bio/troubles" target="_blank" rel="noopener"><svg><use href="#yt"/></svg>Subscribe</a>
-  <a class="ig" data-go="ig" href="https://www.instagram.com/loading_troubles/" target="_blank" rel="noopener"><svg><use href="#ig"/></svg>Follow</a>
+  <a class="yt" href="https://loading.oia.bio/troubles" target="_blank" rel="noopener"><svg><use href="#yt"/></svg>Subscribe</a>
+  <a class="ig" href="https://www.instagram.com/loading_troubles/" target="_blank" rel="noopener"><svg><use href="#ig"/></svg>Follow</a>
 </nav>
 
-<dialog id="bag" aria-labelledby="bagTitle">
-  <button class="x" id="bagClose" aria-label="Close">&times;</button>
-  <h2 id="bagTitle"></h2><p id="bagText"></p>
-  <div class="track"><em id="bagBar"></em></div>
-  <ul id="bagList"></ul>
-  <button class="link" id="bagReset">Start again from zero</button>
-</dialog>
 <dialog id="game" aria-labelledby="gameTitle">
   <div class="in" id="gameIn">
     <div class="top"><div class="pic" id="gamePic"></div>
       <div><h2 id="gameTitle"></h2><p id="gameLiked"></p><p class="verdict" id="gameBest" role="status"></p></div></div>
     <ul id="gameRows"></ul>
-    <div class="end-row"><button class="btn line" id="gameKeep" type="button"><svg><use href="#save"/></svg><span></span></button><button class="btn line" id="gameShare" type="button">Share</button><p id="gameTime"></p></div>
+    <div class="end-row"><button class="btn line" id="gameShare" type="button">Share</button><p id="gameTime"></p></div>
   </div>
   <button class="x" id="gameClose" type="button" autofocus aria-label="Close">&times;</button>
 </dialog>

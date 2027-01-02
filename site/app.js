@@ -25,35 +25,7 @@ const short = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1000 ? Math.roun
 const KIND = { keep: 'Yours to keep', dlc: 'Free add-on, needs the main game', plus: 'With PS Plus', play: 'Free to play for a few days' };
 const tier = off => off >= 90 ? ['t4', 'Legendary'] : off >= 75 ? ['t3', 'Mythic'] : off >= 50 ? ['t2', 'Rare'] : ['t1', 'Common'];
 
-/* ---------------------------------------------------------------- the player: saved only on this device */
-
-const LEVELS = [[0, 'Rookie'], [1000, 'Looter'], [3000, 'Hunter'], [7000, 'Raider'], [13000, 'Collector'], [21000, 'Legend'], [35000, 'Trouble Maker']];
-const QUESTS = { watch: 100, yt: 250, ig: 250 };
-const me = { got: {}, saved: {}, quests: {} };
-try { const s = JSON.parse(localStorage.getItem('lt-deals') || '{}'); for (const k in me) if (s[k] && typeof s[k] === 'object') me[k] = s[k]; } catch { /* a private window: nothing is remembered */ }
-const keepMe = () => { try { localStorage.setItem('lt-deals', JSON.stringify(me)); } catch { /* same */ } };
-const xp = () => Object.values(me.got).reduce((n, g) => n + (+g.worth || 0), 0) + Object.keys(me.quests).reduce((n, q) => n + (QUESTS[q] || 0), 0);
-function level() { const x = xp(); let i = 0; while (LEVELS[i + 1] && x >= LEVELS[i + 1][0]) i++; const a = LEVELS[i][0], b = LEVELS[i + 1]?.[0]; return { x, i, no: i + 1, name: LEVELS[i][1], next: b, part: b ? (x - a) / (b - a) * 100 : 100 }; }
-function player() {
-  const l = level(), list = Object.values(me.got).sort((a, b) => b.at - a.at);
-  $('lvNo').textContent = 'Level ' + l.no; $('lvName').textContent = l.name; $('lvBar').style.width = $('bagBar').style.width = Math.max(3, l.part) + '%';
-  $('bagTitle').textContent = `Level ${l.no}: ${l.name}`;
-  $('bagText').textContent = `${l.x.toLocaleString('en-IN')} XP. ` + (l.next ? `${(l.next - l.x).toLocaleString('en-IN')} more for level ${l.no + 1}.` : 'The highest level there is.');
-  $('bagList').replaceChildren(...(list.length ? list.map(g => el('li', {}, el('span', {}, g.title), el('b', {}, inr(g.worth)))) : [el('li', {}, 'Nothing claimed yet. Claim a free game, then mark it here on the page.')]));
-  $('bagReset').hidden = !l.x;
-}
-let hide;
-function gain(amount, text, before) { const l = level(); note(l.i > before ? `Level ${l.no}: ${l.name}!` : `+${amount.toLocaleString('en-IN')} XP`, text); }
-function note(big, text) {
-  const t = $('toast'); t.replaceChildren(el('img', { src: 'img/skull-laugh.webp', alt: '' }), el('span', {}, big, el('small', {}, text)));
-  t.classList.add('on'); clearTimeout(hide); hide = setTimeout(() => t.classList.remove('on'), 2600);
-}
-function claim(f) {
-  const before = level().i;
-  if (me.got[f.key]) delete me.got[f.key]; else { me.got[f.key] = { title: f.title, worth: f.worth || 0, at: Date.now() }; gain(f.worth || 0, f.title + ' is in your bag', before); }
-  keepMe(); player(); claimed(); pass();
-}
-function quest(k) { if (me.quests[k]) return; const before = level().i; me.quests[k] = 1; gain(QUESTS[k], { watch: 'Video opened', yt: 'YouTube channel opened', ig: 'Instagram opened' }[k], before); keepMe(); player(); quests(); }
+try { localStorage.removeItem('lt-deals'); } catch { /* an older page kept points here */ }
 
 /* ---------------------------------------------------------------- free games */
 
@@ -72,12 +44,6 @@ function line() {
   const place = f => live(f) ? { keep: 0, play: 1, plus: 2, dlc: 5 }[f.type] : f.type === 'keep' ? (has ? 3 : 0.5) : 4;
   return [...on, ...home.free.filter(f => f.start > now)].sort((a, b) => place(a) - place(b) || (live(a) ? (b.worth || 0) - (a.worth || 0) : a.start - b.start)).slice(0, 24);
 }
-function claimed() {
-  for (const b of slides.querySelectorAll('.claim')) {
-    const f = reel.find(x => x.key === b.dataset.key), got = !!me.got[f.key];
-    b.className = 'btn claim ' + (got ? 'got' : 'line'); b.setAttribute('aria-pressed', got + ''); b.textContent = got ? 'Claimed' : f.worth ? `I got it, +${f.worth.toLocaleString('en-IN')} XP` : 'I got it';
-  }
-}
 function slide(f, i) {
   const on = live(f), to = on ? f.end : f.start, name = nameOf(f), art = (f.posters || []).filter(web);
   const kind = f.type === 'plus' ? (on ? 'Free with PS Plus' : 'Coming next with PS Plus') : on ? (f.type === 'dlc' ? `Free add-on on ${f.store}. Needs the main game.` : `Free on ${f.store}. ${KIND[f.type]}.`) : `Next free game on ${f.store}`;
@@ -89,7 +55,7 @@ function slide(f, i) {
       several(f) ? el('p', { class: 'games' }, f.title) : f.worth ? el('p', { class: 'worth' }, 'Normal price ', el('b', {}, inr(f.worth))) : null,
       !to || f.dateOnly ? null
         : el('div', { class: 'clock', role: 'timer', 'data-to': to, 'aria-label': (on ? 'Claim before ' : 'Free from ') + moment(to) }, ['days', 'hours', 'min', 'sec'].map(u => el('div', {}, el('b', { 'data-u': u }, '0'), el('small', {}, u)))),
-      el('div', { class: 'two' }, to && f.dateOnly ? el('p', { class: 'date' }, el('small', {}, on ? 'Last day' : 'Starts'), el('b', {}, day(to))) : null, el('a', { class: 'btn', href: web(f.link), ...out }, on || several(f) ? DO[f.type] : 'See it on the store'), on && f.type === 'keep' ? el('button', { class: 'btn claim', 'data-key': f.key, onclick: () => claim(f) }) : null),
+      el('div', { class: 'two' }, to && f.dateOnly ? el('p', { class: 'date' }, el('small', {}, on ? 'Last day' : 'Starts'), el('b', {}, day(to))) : null, el('a', { class: 'btn', href: web(f.link), ...out }, on || several(f) ? DO[f.type] : 'See it on the store')),
       el('p', { class: 'then' }, to && !f.dateOnly ? [on ? 'Claim before ' : 'Free from ', el('b', {}, moment(to) + ' India time'), '. '] : '', after)),
     f.type !== 'keep' && art.length ? el('div', { class: 'posters' + (art.length === 1 ? ' solo' : '') }, art.map(u => img(u))) : null);
 }
@@ -107,7 +73,6 @@ function deck() {
   const v = [...home.videos].sort((a, b) => b.at - a.at)[0], a = $('fresh'); a.hidden = !v; if (!v || a.dataset.id === v.id) return; a.dataset.id = v.id;
   a.href = 'https://www.youtube.com/watch?v=' + v.id; a.replaceChildren(el('span', { class: 'pic' + (v.short && !v.own ? ' frame' : '') }, cover(v), icon('play')), el('span', {}, el('small', {}, 'Newest video'), el('b', {}, clean(v.title))));
 }
-$('fresh').addEventListener('click', () => quest('watch'));
 /** The wall behind it: his own video covers in four slow columns. */
 function covers() {
   const ids = (home.wall || []).filter(x => /^[\w-]{11}$/.test(x)); if (!ids.length) return null;
@@ -123,15 +88,15 @@ function go(i, d = 1) {
   const t = rail.children[cur]; if (t) rail.scrollTo({ left: t.offsetLeft - (rail.clientWidth - t.clientWidth) / 2, behavior: 'smooth' });
 }
 function hero() {
-  const list = line(), sign = JSON.stringify(list.map(f => [f.key, live(f), f.end, f.title, f.hero, f.img, f.posters])); if (sign === made) { claimed(); return; }
+  const list = line(), sign = JSON.stringify(list.map(f => [f.key, live(f), f.end, f.title, f.hero, f.img, f.posters])); if (sign === made) return;
   const key = reel[cur]?.key, first = !made; made = sign; reel = list;
   const none = el('div', { class: 'slide' }, el('div', { class: 'now' }, el('h1', { id: 'heroTitle', class: 'big' }, 'Nothing free this hour'), el('p', { class: 'games' }, 'The next one shows here the moment it goes live. The deals below are running now.')));
-  const tile = (i, pic, tag, name, soon) => el('button', { type: 'button', class: soon && 'soon', title: name, 'aria-label': `Show ${name}, ${tag}`, onclick: () => go(i, i < cur ? -1 : 1) }, el('span', { class: 'pic' }, pic), el('span', {}, el('small', {}, tag), el('b', {}, name)), el('em'));
+  const tile = (i, pic, tag, name, soon, glow) => el('button', { type: 'button', class: soon && 'soon', title: name, 'aria-label': `Show ${name}, ${tag}`, onclick: () => go(i, i < cur ? -1 : 1) }, el('span', { class: 'slab' }, el('span', { class: 'back' }, glow), el('span', { class: 'pic' }, pic), el('span', { class: 'pane' }, el('small', {}, tag), el('b', {}, name)), el('em')));
   slides.replaceChildren(...(list.length ? list.map(slide) : [none]), host);
   arts.replaceChildren(...(list.length ? list : [0]).map(() => el('div', { class: 'art' })), el('div', { class: 'art den' }));
-  rail.replaceChildren(...list.map((f, i) => tile(i, f.type === 'plus' && (f.posters || []).length > 2 ? f.posters.slice(0, 3).map(u => img(u)) : img(f.img || f.hero || (f.posters || [])[0]), live(f) ? (f.type === 'dlc' ? 'Free add-on' : 'Free now') : 'From ' + day(f.start), nameOf(f), !live(f))), ...(list.length ? [tile(list.length, el('img', { src: 'img/avatar.webp', alt: '' }), 'The channel', 'Loading Troubles')] : []));
+  rail.replaceChildren(...list.map((f, i) => tile(i, f.type === 'plus' && (f.posters || []).length > 2 ? f.posters.slice(0, 3).map(u => img(u)) : img(f.img || f.hero || (f.posters || [])[0]), live(f) ? (f.type === 'dlc' ? 'Free add-on' : 'Free now') : 'From ' + day(f.start), nameOf(f), !live(f), img(f.img || f.hero || (f.posters || [])[0]))), ...(list.length ? [tile(list.length, el('img', { src: 'img/avatar.webp', alt: '' }), 'The channel', 'Loading Troubles')] : []));
   if (!list.length) reel = [{ key: '' }]; $('ctl').hidden = !list.length; belt.style.setProperty('--n', rail.children.length); measure();
-  claimed(); cur = first ? 0 : Math.max(0, reel.findIndex(f => f.key === key)); go(cur); tick();
+  cur = first ? 0 : Math.max(0, reel.findIndex(f => f.key === key)); go(cur); tick();
 }
 function tick() {
   for (const c of slides.querySelectorAll('[data-to]')) {
@@ -174,19 +139,18 @@ document.addEventListener('visibilitychange', () => hold({}));
 /** An event such as Epic's mystery games shows while any of its games is live or still to come. */
 function pass() {
   const name = home.free.filter(f => f.event && f.eventNo && (live(f) || f.start > Date.now())).map(f => f.event)[0], box = $('passBox'); box.hidden = !name; if (!name) return;
-  const list = home.free.filter(f => f.event === name).sort((a, b) => b.eventNo - a.eventNo), sum = a => a.reduce((n, f) => n + (f.worth || 0), 0), got = list.filter(f => me.got[f.key]);
+  const list = home.free.filter(f => f.event === name).sort((a, b) => b.eventNo - a.eventNo), now = list.find(live);
   $('passName').textContent = name;
-  $('passText').textContent = `${list.length} free games so far, worth ${inr(sum(list))} at Steam's India prices. Tap the ones you claimed and watch your haul grow.`;
-  $('haulSum').textContent = inr(sum(got)); $('haulText').textContent = `${got.length} of ${list.length} in your bag`; $('trackBar').style.width = sum(got) / (sum(list) || 1) * 100 + '%';
-  $('tiles').replaceChildren(...list.map(f => el('button', { class: 'tile' + (live(f) ? ' live' : ''), 'aria-pressed': !!me.got[f.key] + '', onclick: () => claim(f) }, el('span', { class: 'pic', style: 'padding:0' }, img(f.img)), el('i', {}, String(f.eventNo)), icon('tick'), el('span', {}, f.title, el('small', {}, live(f) ? 'Free now' : f.worth ? inr(f.worth) : '')))));
+  $('passText').textContent = `${list.length} free games so far, worth ${inr(list.reduce((n, f) => n + (f.worth || 0), 0))} at Steam's India prices.` + (now ? ` ${now.title} is free right now.` : '');
+  $('tiles').replaceChildren(...list.map(f => { const on = live(f); return el(on ? 'a' : 'div', { class: 'tile' + (on ? ' live' : ''), href: on && web(f.link), ...(on ? out : {}) }, el('span', { class: 'pic' }, img(f.img)), el('i', {}, String(f.eventNo)), el('span', {}, f.title, el('small', {}, on ? 'Free now' : f.worth ? inr(f.worth) : ''))); }));
 }
 
 /* ---------------------------------------------------------------- deals */
 
 const columns = () => getComputedStyle($('grid')).gridTemplateColumns.split(' ').length || 4;
 const view = { stores: new Set(), mode: 'top', sort: 'best', q: '', n: 24 };
-const MODES = [['top', 'Top picks'], ['cheap', 'Under ₹500'], ['soon', 'Ending soon'], ['loved', 'Players love'], ['two', 'Compare stores'], ['all', 'Everything'], ['saved', 'Saved']];
-const ABOUT = { top: 'Big cuts on popular games that players like.', cheap: 'Good games for ₹500 or less.', soon: 'Ending within 3 days. The first to go is on top.', loved: 'Liked by 90% of players or more.', two: 'On sale in more than one store. The cheapest price is the big one.', all: 'Every deal we track, most popular first.', saved: 'The deals you saved on this device.' };
+const MODES = [['top', 'Top picks'], ['cheap', 'Under ₹500'], ['soon', 'Ending soon'], ['loved', 'Players love'], ['two', 'Compare stores'], ['all', 'Everything']];
+const ABOUT = { top: 'Big cuts on popular games that players like.', cheap: 'Good games for ₹500 or less.', soon: 'Ending within 3 days. The first to go is on top.', loved: 'Liked by 90% of players or more.', two: 'On sale in more than one store. The cheapest price is the big one.', all: 'Every deal we track, most popular first.' };
 const inRs = d => d.cur === 'USD' ? d.now * shop.rate : d.now;
 const plain = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f™®©'’]/g, '');
 
@@ -199,46 +163,54 @@ function pickDeals() {
   if (m === 'soon') list = list.filter(d => d.ends && d.ends - now < 3 * DAY && (!d.rating || d.rating >= 72));
   if (m === 'loved') list = list.filter(d => d.rating >= 90 && d.reviews >= 100);
   if (m === 'two') list = list.filter(d => d.also);
-  if (m === 'saved') list = list.filter(d => me.saved[d.key]);
   if (q.length) list = list.filter(d => { const t = plain(d.title); return q.every(w => t.includes(w)); });
-  if (view.stores.size !== 1 && m !== 'saved') { const best = new Map(); for (const d of list) { const o = best.get(d.g); if (!o || (d.cur === 'INR') > (o.cur === 'INR') || (d.cur === o.cur && d.now < o.now - 5)) best.set(d.g, d); } const first = new Set(best.values()); list = list.filter(d => first.has(d)); }      // one card for a game, at its cheapest
+  if (view.stores.size !== 1) { const best = new Map(); for (const d of list) { const o = best.get(d.g); if (!o || (d.cur === 'INR') > (o.cur === 'INR') || (d.cur === o.cur && d.now < o.now - 5)) best.set(d.g, d); } const first = new Set(best.values()); list = list.filter(d => first.has(d)); }      // one card for a game, at its cheapest
   const S = { off: (a, b) => b.off - a.off || a.rank - b.rank, low: (a, b) => inRs(a) - inRs(b), soon: (a, b) => (a.ends || 9e15) - (b.ends || 9e15) || a.rank - b.rank, best: (a, b) => a.rank - b.rank };
   if (view.sort !== 'best') list.sort(S[view.sort]); else if (m === 'soon') list.sort(S.soon); else if (m !== 'top' && m !== 'cheap') list.sort(S.best);
   return list;
 }
 function dealCard(d) {
   const [t, name] = tier(d.off), now = Date.now(), hot = d.ends && d.ends - now < 2 * DAY;
-  return el('article', { class: 'deal ' + t },
-    el('div', { class: 'pic' }, img(d.img)),
-    el('button', { class: 'keep', 'aria-label': 'Save ' + d.title, 'aria-pressed': !!me.saved[d.key] + '', onclick: e => { if (me.saved[d.key]) delete me.saved[d.key]; else me.saved[d.key] = 1; e.currentTarget.setAttribute('aria-pressed', !!me.saved[d.key]); keepMe(); modes(); if (view.mode === 'saved') deals(); } }, icon('save')),
+  const href = '#game=' + encodeURIComponent(d.g);
+  return el('article', { class: 'deal ' + t }, el('div', { class: 'card' },
+    el('div', { class: 'back' }, img(d.img)), el('div', { class: 'pic' }, img(d.img)),                                  // the same picture twice: blurred as the light inside the glass, and sharp on top
     el('div', { class: 'body' },
-      el('div', { class: 'name' }, el('h3', {}, el('a', { href: '#game=' + encodeURIComponent(d.g), 'aria-haspopup': 'dialog' }, d.title)),
+      el('i', { class: 'drop', title: name }, `-${d.off}%`),
+      el('div', { class: 'name' }, el('h3', {}, el('a', { href, 'aria-haspopup': 'dialog' }, d.title)),
       el('p', { class: 'meta' }, d.rating ? `${d.rating}% liked${d.reviews ? ` (${short(d.reviews)})` : ''}` : d.info)),
-      el('div', { class: 'cost' }, el('b', {}, price(d.now, d.cur)), el('s', {}, price(d.was, d.cur)), el('i', { title: name }, `-${d.off}%`)),
+      el('div', { class: 'cost' }, el('b', {}, price(d.now, d.cur)), el('s', {}, price(d.was, d.cur))),
       el('div', { class: 'foot' }, el('span', { class: 'st ' + d.store }, d.store + (d.cur === 'USD' ? ', US price' : '')), el('span', { class: hot && 'hot' }, d.ends ? left(d.ends) + ' left' : '')),
-      d.also ? el('div', { class: 'also' }, d.also.map(a => el('span', {}, `${a.store} ${price(a.now, a.cur)}`))) : null));
+      d.also ? el('div', { class: 'also' }, d.also.map(a => el('span', {}, `${a.store} ${price(a.now, a.cur)}`))) : null),
+    el('a', { class: 'hit', href, tabindex: '-1', 'aria-hidden': 'true' })));
 }
+/** With a mouse the card or box under it leans, and its layers come apart. On touch screens it dips when pressed (style.css). */
+let leaning; const calmly = matchMedia('(prefers-reduced-motion:reduce)');
+function lean(e) {
+  const c = e.type === 'pointermove' && e.pointerType === 'mouse' && !calmly.matches ? e.target.closest('.deal,.rail button,.stores button') : null;
+  if (c !== leaning) { leaning?.classList.remove('up'); leaning = c; c?.classList.add('up'); } if (!c) return;
+  const r = c.getBoundingClientRect(); c.style.setProperty('--x', ((e.clientX - r.left) / r.width).toFixed(3)); c.style.setProperty('--y', ((e.clientY - r.top) / r.height).toFixed(3));
+}
+for (const k of ['grid', 'rail', 'stores']) { $(k).addEventListener('pointermove', lean, { passive: true }); $(k).addEventListener('pointerleave', lean); }
 function deals() {
   const list = pickDeals(), q = view.q.trim();
   const n = Math.ceil(view.n / columns()) * columns();                   // whole rows only, so the last row never has a hole
   $('grid').replaceChildren(...list.slice(0, n).map(dealCard)); $('moreDeals').hidden = list.length <= n;
   $('dealsText').textContent = !shop.at ? "Loading today's prices" : q ? `${many(list.length, 'deal')} for "${q}"` : ABOUT[view.mode] + ' Tap a game to see its price in every store.' + (Date.now() - shop.at > 14 * HOUR ? ` Prices from ${moment(shop.at)}.` : '');
   $('none').hidden = !shop.at || list.length > 0;
-  $('none').querySelector('p').textContent = q ? `"${q}" is not on sale in the deals we track right now. Try a shorter name.` : view.mode === 'saved' ? 'Nothing saved yet. Tap the ribbon on a deal to keep it here.' : 'Nothing in this list right now. Try another store or list.';
+  $('none').querySelector('p').textContent = q ? `"${q}" is not on sale in the deals we track right now. Try a shorter name.` : 'Nothing in this list right now. Try another store or list.';
 }
 function modes() {
-  const n = shop.deals.filter(d => me.saved[d.key]).length;
-  $('modes').replaceChildren(...MODES.map(([k, t]) => el('button', { 'aria-pressed': (view.mode === k) + '', onclick: () => { view.mode = k; view.n = 24; view.q = $('q').value = ''; modes(); deals(); } }, k === 'saved' && n ? `${t} (${n})` : t)));
+  $('modes').replaceChildren(...MODES.map(([k, t]) => el('button', { 'aria-pressed': (view.mode === k) + '', onclick: () => { view.mode = k; view.n = 24; view.q = $('q').value = ''; modes(); deals(); } }, t)));
 }
 function stores() {
   $('stores').replaceChildren(...STORES.map(s => { const x = home.sales.find(a => a.store === s) || {}, on = x.end > Date.now(), n = shop.deals.filter(d => d.store === s).length || x.rows || 0;
-    return el('button', { class: s, 'aria-pressed': view.stores.has(s) + '', onclick: () => { view.stores.has(s) ? view.stores.delete(s) : view.stores.add(s); view.n = 24; stores(); deals(); } }, el('b', {}, s), el('span', {}, x.name ? x.name.replace(/^Epic Holiday/, 'Holiday').replace(new RegExp('^' + s + ' '), '') + (on ? `, ends ${moment(x.end)}` : '') : on ? `Most deals end ${moment(x.end)}` : `${n} deals tracked`)); }));
+    return el('button', { class: s, 'aria-pressed': view.stores.has(s) + '', onclick: e => { const pick = !view.stores.has(s); pick ? view.stores.add(s) : view.stores.delete(s); e.currentTarget.setAttribute('aria-pressed', pick + ''); view.n = 24; deals(); } }, el('span', { class: 'slab' }, el('span', { class: 'pane' }, icon('tick'), el('b', {}, s), el('span', {}, x.name ? x.name.replace(/^Epic Holiday/, 'Holiday').replace(new RegExp('^' + s + ' '), '') + (on ? `, ends ${moment(x.end)}` : '') : on ? `Most deals end ${moment(x.end)}` : `${n} deals tracked`)))); }));
 }
 
 /* ---------------------------------------------------------------- one game in every store */
 
 const box = $('game'), ROWS = { Steam: 'https://store.steampowered.com/search/?term=', Xbox: 'https://www.xbox.com/en-IN/search/results/games?q=', PlayStation: 'https://store.playstation.com/en-in/search/', Epic: 'https://store.epicgames.com/en-US/browse?sortBy=relevancy&sortDir=DESC&q=' };
-let book, asked = {}, open = '', mineToClose = false;
+let book, asked = {}, open = '', mineToClose = false, shown = '', later;
 /** data/games.json knows each game's price in the other stores, sale or no sale. It is only loaded when someone is about to open a game. */
 const getBook = () => book ||= load('games').catch(e => { console.error(e); book = null; return { games: {} }; });
 const plainName = t => t.replace(/[™®©]/g, ' ').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
@@ -275,36 +247,44 @@ function drawGame(g, info, epic) {
   $('gamePic').replaceChildren(...[img(web(pic.img).replace(/\?w=\d+/, '?w=800'), pic.img)].filter(Boolean)); $('gameTitle').textContent = title;
   $('gameLiked').textContent = rated ? `${rated.rating}% of players like it${rated.reviews ? ` (${short(rated.reviews)} reviews)` : ''}` : '';
   $('gameBest').textContent = !info ? 'Comparing the stores' : !best.length ? 'No price to compare right now.' : low === 0 ? 'Free on ' + names + '.' : rows.filter(r => r.main && r.main.now !== undefined).length === 1 ? 'Only ' + names + ' has a price today: ' + amount(best[0].main) + '.' : (best.length === fair.length && best.length > 1 ? 'The same price on ' : 'Cheapest on ') + names + ': ' + amount(best[0].main) + '.';
-  const keep = $('gameKeep'), saved = !!me.saved[d.key]; keep.dataset.key = d.key; keep.setAttribute('aria-pressed', saved + ''); keep.querySelector('span').textContent = saved ? 'Saved' : 'Save this deal';
   $('gameRows').replaceChildren(...rows.sort((a, b) => best.includes(b) - best.includes(a) || !!b.main - !!a.main || (a.cost ?? 0) - (b.cost ?? 0)).map(r => row(r, info && best.includes(r), title, r.s === 'Epic' && info?.Epic)));
   $('gameRows').dataset.g = g; $('gameTime').textContent = `Checked ${moment(shop.at)} India time. Prices can change, so look once more before you pay.`;
   return title;
 }
+let hide;
+function note(big, text) {
+  const t = $('toast'); t.replaceChildren(el('img', { src: 'img/skull-laugh.webp', alt: '' }), el('span', {}, big, el('small', {}, text)));
+  t.classList.add('on'); clearTimeout(hide); hide = setTimeout(() => t.classList.remove('on'), 2600);
+}
 async function openGame(g) {
   if (!shop.deals.some(d => d.g === g)) { history.replaceState(null, '', location.pathname + location.search); note('That deal is over', 'These games are on sale now'); $('deals').scrollIntoView(); return; }
-  open = g; $('gameShare').textContent = 'Share'; const title = drawGame(g); if (!box.open) box.showModal(); $('gameIn').scrollTop = 0;
+  open = g; shown = location.hash; clearTimeout(later); $('gameShare').textContent = 'Share'; const title = drawGame(g); if (!box.open) box.showModal(); $('gameIn').scrollTop = 0;
   const info = (await getBook()).games?.[g] || {}; if (open !== g) return;
   const need = !shop.deals.some(d => d.g === g && d.store === 'Epic') && !home.free.some(f => f.g === g && f.store === 'Epic' && live(f)); drawGame(g, info, need ? undefined : []); if (!need) return;
   const epic = await askEpic(g, title, info.Steam?.o.find(o => !o.t)?.id); if (open === g) drawGame(g, info, epic);
 }
 /** The address carries the open game, so the back button closes it and the link can be sent to a friend. */
-function route(e) { const m = location.hash.match(/^#game=(.+)/); if (m) { mineToClose = !!e; let g = m[1]; try { g = decodeURIComponent(g); } catch { /* a broken link */ } openGame(g); } else if (box.open) box.close(); }
+function route(e) { const m = location.hash.match(/^#game=(.+)/); if (m) { mineToClose = !!e; let g = m[1]; try { g = decodeURIComponent(g); } catch { /* a broken link */ } openGame(g); } else if (box.open) { open = shown = ''; box.close(); } }
 addEventListener('hashchange', route);
-box.addEventListener('close', () => { open = ''; if (!/^#game=/.test(location.hash)) return; const shut = location.hash, clear = () => { if (!box.open && location.hash === shut) history.replaceState(null, '', location.pathname + location.search); }; if (mineToClose) { history.back(); setTimeout(clear, 600); } else clear(); });
-box.addEventListener('click', e => { if (e.target === box) box.close(); }); $('gameClose').addEventListener('click', () => box.close());
-$('gameKeep').addEventListener('click', e => { const k = e.currentTarget.dataset.key, on = !me.saved[k]; if (on) me.saved[k] = 1; else delete me.saved[k]; keepMe(); modes(); deals(); e.currentTarget.setAttribute('aria-pressed', on + ''); e.currentTarget.querySelector('span').textContent = on ? 'Saved' : 'Save this deal'; });
+/** Closes the pop-up and takes its game out of the address. The browser reports "closed" late at times, when the next game may be open already, so the address is put right at once and only for the game that was showing. */
+function shut() {
+  if (box.open) box.close(); const was = shown; open = shown = ''; if (!was || location.hash !== was) return;
+  const clear = () => { if (!shown && location.hash === was) history.replaceState(null, '', location.pathname + location.search); }; if (!mineToClose) return clear(); history.back(); later = setTimeout(clear, 600);
+}
+box.addEventListener('cancel', e => { e.preventDefault(); shut(); }); box.addEventListener('close', () => { if (!box.open) shut(); });
+box.addEventListener('click', e => { if (e.target === box) shut(); }); $('gameClose').addEventListener('click', shut);
 $('gameShare').addEventListener('click', e => send(e.currentTarget, $('gameTitle').textContent + ': the price in every store', location.href));
 for (const t of ['pointerover', 'touchstart', 'focusin']) $('grid').addEventListener(t, getBook, { once: true, passive: true });
 
 /* ---------------------------------------------------------------- the channel */
 
-function quests() {
-  const v = home.videos[0], row = (k, ic, text, href) => el('a', { class: me.quests[k] && 'done', href, ...out, onclick: () => quest(k) }, icon(ic), text, el('small', {}, me.quests[k] ? 'Done' : `+${QUESTS[k]} XP for a visit`));
-  $('quests').replaceChildren(...[row('yt', 'yt', 'Subscribe on YouTube', 'https://loading.oia.bio/troubles'), row('ig', 'ig', 'Follow on Instagram', 'https://www.instagram.com/loading_troubles/'), v && row('watch', 'yt', 'Watch the newest alert', 'https://www.youtube.com/watch?v=' + v.id)].filter(Boolean));
+function links() {
+  const v = home.videos[0], row = (ic, text, href) => el('a', { href, ...out }, icon(ic), text, icon('fwd'));
+  $('links').replaceChildren(row('yt', 'Subscribe on YouTube', 'https://loading.oia.bio/troubles'), row('ig', 'Follow on Instagram', 'https://www.instagram.com/loading_troubles/'), ...(v ? [row('yt', 'Watch the newest alert', 'https://www.youtube.com/watch?v=' + v.id)] : []));
 }
 function videos() {
   deck();
-  const card = (v, title, main) => el('a', { class: 'vid' + (main ? ' main' : ''), href: 'https://www.youtube.com/watch?v=' + v.id, ...out, onclick: () => quest('watch') }, el('span', { class: 'pic' }, cover(v), icon('yt')), el('b', {}, title));
+  const card = (v, title, main) => el('a', { class: 'vid' + (main ? ' main' : ''), href: 'https://www.youtube.com/watch?v=' + v.id, ...out }, el('span', { class: 'pic' }, cover(v), icon('yt')), el('b', {}, title));
   const list = home.videos.filter(v => v.id !== home.video).slice(0, 4).map(v => card(v, clean(v.title)));
   $('vids').replaceChildren(...(home.video ? [card({ id: home.video }, 'How this page works', true)] : []), ...list);
 }
@@ -320,7 +300,7 @@ function rest() {
 const load = async f => { const r = await fetch(`data/${f}.json`, { cache: 'no-cache' }); if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); };
 let failed = 0;
 async function refresh() {
-  const h = load('home').then(x => { home = { ...home, ...x }; hero(); pass(); stores(); quests(); videos(); rest(); });
+  const h = load('home').then(x => { home = { ...home, ...x }; hero(); pass(); stores(); links(); videos(); rest(); });
   const d = load('deals').then(x => { if (x.at === shop.at) return; const first = !shop.at; shop = { ...shop, ...x }; book = null; stores(); modes(); deals(); if (first) route(); });
   for (const r of await Promise.allSettled([h, d])) if (r.status === 'rejected') { console.error(r.reason); failed++; }
   if (!shop.at) $('dealsText').textContent = 'The prices did not load. Check your internet, then reload the page.';
@@ -331,11 +311,6 @@ $('q').addEventListener('input', e => { view.q = e.target.value; view.n = 24; de
 $('sort').addEventListener('change', e => { view.sort = e.target.value; view.n = 24; deals(); });
 let cols = 0; addEventListener('resize', () => { if (cols !== (cols = columns()) && shop.at) deals(); });
 $('moreDeals').addEventListener('click', () => { view.n += 24; deals(); });
-$('bagOpen').addEventListener('click', () => $('bag').showModal());
-$('bagClose').addEventListener('click', () => $('bag').close());
-$('bag').addEventListener('click', e => { if (e.target === $('bag')) $('bag').close(); });
-$('bagReset').addEventListener('click', () => { if (!confirm('Clear your level and your claimed games on this device?')) return; me.got = {}; me.quests = {}; keepMe(); player(); claimed(); pass(); quests(); });
-for (const a of document.querySelectorAll('[data-go]')) a.addEventListener('click', () => quest(a.dataset.go));
 // The Subscribe link opens the YouTube app. On a phone it opens in place, so no empty browser tab is left behind.
 addEventListener('click', e => { const a = e.target.closest?.('a[href*="oia.bio"]'); if (a) a.target = matchMedia('(pointer:coarse)').matches ? '_self' : '_blank'; }, true);
 async function send(b, text, url) {
@@ -343,7 +318,7 @@ async function send(b, text, url) {
   try { if (navigator.share) await navigator.share({ title: document.title, text, url }); else { await navigator.clipboard.writeText(url); b.textContent = 'Link copied'; setTimeout(() => b.textContent = was, 2000); } } catch { /* they closed the share window */ }
 }
 $('share').addEventListener('click', e => send(e.currentTarget, 'Every free game and the best game deals, updated every hour:', location.origin + location.pathname));
-player(); modes(); stores(); quests(); refresh();
+modes(); stores(); links(); refresh();
 setInterval(tick, 1000);
 setInterval(() => { if (!document.hidden) refresh(); }, 15 * 60e3);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - home.at > HOUR) refresh(); });
